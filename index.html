@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Day Planner</title>
+  </head>
+  <body>
+    <div id="app">
+      <nav id="nav">
+        <button data-view="morning">Morning</button>
+        <button data-view="capture">Capture</button>
+        <button data-view="night">Night</button>
+        <button data-view="admin">Admin</button>
+      </nav>
+
+      <main>
+        <section id="view-morning" class="view"></section>
+        <section id="view-capture" class="view"></section>
+        <section id="view-night"   class="view"></section>
+        <section id="view-admin"   class="view"></section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
