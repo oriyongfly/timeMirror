@@ -7,6 +7,8 @@ export interface FlowChain {
   length: number;
 }
 
+const MIN_MS = 60_000;
+
 export function buildChain(
   startIndex: number,
   reality: RealityEntry[]
@@ -21,7 +23,10 @@ export function buildChain(
     i++;
   }
 
-  const totalMins = entries.reduce((sum, e) => sum + e.durationMins, 0);
+  const totalMins = entries.reduce(
+    (sum, e) => sum + (e.endTimestamp - e.startTimestamp) / MIN_MS,
+    0
+  );
 
   return {
     type: polarity ? 'flow-state' : 'distraction-cascade',
@@ -32,17 +37,13 @@ export function buildChain(
 }
 
 export function generateFlowChains(reality: RealityEntry[]): FlowChain[] {
-  if (reality.length === 0) {
-    return [];
-  }
+  if (reality.length === 0) return [];
 
   const chains: FlowChain[] = [];
   let i = 0;
   while (i < reality.length) {
     const chain = buildChain(i, reality);
-    if (chain.length >= 2) {
-      chains.push(chain);
-    }
+    if (chain.length >= 2) chains.push(chain);
     i += chain.length;
   }
 

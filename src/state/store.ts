@@ -1,9 +1,11 @@
 ﻿import type {
   AppState,
-  PlanItem,
+  PlanBlock,
   RealityEntry,
-  Completions,
+  Completion,
+  ActiveTimer,
 } from '../domain/types';
+import type { StorageAdapter } from '../storage/interface';
 import { loadData, saveData } from '../storage/localStorage';
 
 // ----- Actions -----
@@ -13,17 +15,31 @@ export type AppAction =
   | { type: 'UpdateRealityEntry'; index: number; entry: RealityEntry }
   | { type: 'DeleteRealityEntry'; index: number }
   | { type: 'ClearReality' }
-  | { type: 'AddPlanItem'; item: PlanItem }
-  | { type: 'UpdatePlanItem'; index: number; item: PlanItem }
+  | { type: 'AddPlanItem'; item: PlanBlock }
+  | { type: 'UpdatePlanItem'; index: number; item: PlanBlock }
   | { type: 'DeletePlanItem'; index: number }
   | { type: 'ReorderPlanItem'; from: number; to: number }
-  | { type: 'ReplacePlan'; plan: PlanItem[] }
+  | { type: 'ReplacePlan'; plan: PlanBlock[] }
   | { type: 'ResetPlan' }
-  | { type: 'ToggleCompletion'; index: number }
+  | { type: 'ToggleCompletion'; planBlockId: string }
   | { type: 'ClearCompletions' }
-  | { type: 'SetView'; view: string };
+  | { type: 'SetView'; view: string }
+  | { type: 'ReplaceAll'; state: AppState }
+  | { type: 'StartTimer'; description: string; category: string; planned: boolean }
+  | { type: 'StopTimer'; endTimestamp: number };
 
 // ----- Reducer -----
+
+function newId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `r-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function todayDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 export function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
@@ -86,28 +102,91 @@ export function reducer(state: AppState, action: AppAction): AppState {
       return { ...state, plan: [] };
 
     case 'ToggleCompletion': {
-      const completions: Completions = { ...state.completions };
-      if (completions[action.index]) {
-        delete completions[action.index];
-      } else {
-        completions[action.index] = true;
+      const existing = state.completions.find(
+        (c) => c.planBlockId === action.planBlockId
+      );
+      if (!existing) {
+        const next: Completion[] = [
+          ...state.completions,
+          {
+            planBlockId: action.planBlockId,
+            completed: true,
+            completedAt: Date.now(),
+          },
+        ];
+        return { ...state, completions: next };
       }
-      return { ...state, completions };
-    }
-
-    case 'ClearCompletions':
-      return { ...state, completions: {} };
-
-    case 'SetView':
+      if (existing.completed) {
+        return {
+          ...state,
+          completions: state.completions.filter(
+            (c) => c.planBlockId !== action.planBlockId
+          ),
+        };
+      }
       return {
         ...state,
-        settings: { ...state.settings, view: action.view },
+        completions: state.completions.map((c) =>
+          c.planBlockId === action.planBlockId
+            ? { ...c, completed: true, completedAt: Date.now() }
+            : c
+        ),
       };
+    }
+
+    case 'ReplaceAll':
+      return action.state;
+
+    case 'ClearCompletions':
+      return { ...state, completions: [] };
+
+    case 'SetView':
+      return { ...state, currentView: action.view };
+
+    case 'StartTimer': {
+      const activeTimer: ActiveTimer = {
+        startTimestamp: Date.now(),
+        description: action.description,
+        category: action.category,
+        planned: action.planned,
+      };
+      return { ...state, activeTimer };
+    }
+
+    case 'StopTimer': {
+      const active = state.activeTimer;
+      if (active === null) return state;
+
+      // Defend against sub-second timers: ensure endTimestamp is strictly
+      // greater than startTimestamp so the entry passes validation.
+      const endTimestamp =
+        action.endTimestamp > active.startTimestamp
+          ? action.endTimestamp
+          : active.startTimestamp + 1;
+
+      const entry: RealityEntry = {
+        id: newId(),
+        dateKey: todayDateKey(),
+        startTimestamp: active.startTimestamp,
+        endTimestamp,
+        description: active.description,
+        planned: active.planned,
+        category: active.category,
+        source: 'timer',
+      };
+
+      return {
+        ...state,
+        reality: [...state.reality, entry],
+        activeTimer: null,
+      };
+    }
 
     default:
       return state;
   }
 }
+
 
 // ----- Store -----
 
@@ -123,11 +202,52 @@ export interface Store {
 export interface StoreOptions {
   load?: () => AppState;
   save?: (state: AppState) => void;
+  adapter?: StorageAdapter;
 }
 
 export function createStore(options: StoreOptions = {}): Store {
-  const load = options.load ?? loadData;
-  const save = options.save ?? saveData;
+  // Resolution order:
+  //   1. Explicit load/save (tests, custom backends) — highest priority.
+  //   2. adapter — wrap it with a local cache so dispatch stays synchronous:
+  //      we read once at construction, then fire-and-forget replaceAll on
+  //      each dispatch (rejections are logged, never thrown into dispatch).
+  //   3. Default sync localStorage loadData/saveData.
+  let load: () => AppState;
+  let save: (state: AppState) => void;
+
+  if (options.load && options.save) {
+    load = options.load;
+    save = options.save;
+  } else if (options.load) {
+    load = options.load;
+    save = options.adapter
+      ? (state) => {
+          options.adapter!.replaceAll(state).catch((err) => {
+            console.error('[store] adapter.replaceAll failed', err);
+          });
+        }
+      : saveData;
+  } else if (options.save) {
+    load = options.adapter
+      ? () => {
+          // Synchronous fallback: adapter.readAll is async and we can't await
+          // here. Use the default sync loader for the initial snapshot; the
+          // adapter takes over for subsequent writes.
+          return loadData();
+        }
+      : loadData;
+    save = options.save;
+  } else if (options.adapter) {
+    load = () => loadData();
+    save = (state) => {
+      options.adapter!.replaceAll(state).catch((err) => {
+        console.error('[store] adapter.replaceAll failed', err);
+      });
+    };
+  } else {
+    load = loadData;
+    save = saveData;
+  }
 
   let state: AppState = load();
   const listeners = new Set<Listener>();

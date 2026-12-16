@@ -1,4 +1,4 @@
-﻿import type { PlanItem, RealityEntry } from '../domain/types';
+﻿import type { PlanBlock, RealityEntry } from '../domain/types';
 
 export interface GanttBar {
   label: string;
@@ -8,34 +8,42 @@ export interface GanttBar {
   type: string;
 }
 
+const MIN_MS = 60_000;
+const DAY_START_HOUR = 8; // Phase 2 Step 1: hardcoded base; Step 2 wires Settings.dayStartHour.
+
+function dayStartMs(dateKey: string): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, DAY_START_HOUR, 0, 0);
+}
+
+function toStartMins(entry: RealityEntry): number {
+  return (entry.startTimestamp - dayStartMs(entry.dateKey)) / MIN_MS;
+}
+
 export function generateGanttData(
-  _plan: PlanItem[],
+  _plan: PlanBlock[],
   reality: RealityEntry[]
 ): GanttBar[] {
-  if (reality.length === 0) {
-    return [];
-  }
+  if (reality.length === 0) return [];
 
   const bars: GanttBar[] = reality.map((entry) => ({
-    label: entry.text,
-    startMins: entry.startMins,
-    durationMins: entry.durationMins,
+    label: entry.description,
+    startMins: toStartMins(entry),
+    durationMins: (entry.endTimestamp - entry.startTimestamp) / MIN_MS,
     planned: entry.planned,
-    type: entry.type,
+    type: entry.planned ? 'planned' : 'unplanned',
   }));
 
-  // Insert gap bars between consecutive entries (never before the first,
-  // never after the last). Only positive-width spans become gaps.
-  const sorted = [...reality].sort((a, b) => a.startMins - b.startMins);
+  const sorted = [...reality].sort((a, b) => a.startTimestamp - b.startTimestamp);
   for (let i = 0; i < sorted.length - 1; i++) {
-    const currentEnd = sorted[i].startMins + sorted[i].durationMins;
-    const nextStart = sorted[i + 1].startMins;
-    const gap = nextStart - currentEnd;
-    if (gap > 0) {
+    const currentEnd = sorted[i].endTimestamp;
+    const nextStart = sorted[i + 1].startTimestamp;
+    const gapMs = nextStart - currentEnd;
+    if (gapMs > 0) {
       bars.push({
         label: 'Gap',
-        startMins: currentEnd,
-        durationMins: gap,
+        startMins: (currentEnd - dayStartMs(sorted[i].dateKey)) / MIN_MS,
+        durationMins: gapMs / MIN_MS,
         planned: false,
         type: 'gap',
       });

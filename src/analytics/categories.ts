@@ -1,12 +1,14 @@
 ﻿import type { RealityEntry } from '../domain/types';
 
 export interface CategoryBreakdown {
-  subcat: string;
+  category: string;
   totalMins: number;
   plannedMins: number;
   unplannedMins: number;
   entryCount: number;
 }
+
+const MIN_MS = 60_000;
 
 export function getCategoryBreakdown(
   reality: RealityEntry[]
@@ -14,23 +16,24 @@ export function getCategoryBreakdown(
   const groups = new Map<string, CategoryBreakdown>();
 
   for (const entry of reality) {
-    let group = groups.get(entry.subcat);
+    const mins = (entry.endTimestamp - entry.startTimestamp) / MIN_MS;
+    let group = groups.get(entry.category);
     if (!group) {
       group = {
-        subcat: entry.subcat,
+        category: entry.category,
         totalMins: 0,
         plannedMins: 0,
         unplannedMins: 0,
         entryCount: 0,
       };
-      groups.set(entry.subcat, group);
+      groups.set(entry.category, group);
     }
-    group.totalMins += entry.durationMins;
+    group.totalMins += mins;
     group.entryCount += 1;
     if (entry.planned) {
-      group.plannedMins += entry.durationMins;
+      group.plannedMins += mins;
     } else {
-      group.unplannedMins += entry.durationMins;
+      group.unplannedMins += mins;
     }
   }
 

@@ -1,4 +1,4 @@
-﻿import type { PlanItem, RealityEntry } from '../domain/types';
+﻿import type { PlanBlock, RealityEntry } from '../domain/types';
 
 export interface StartEndBar {
   kind: 'start' | 'end';
@@ -8,39 +8,46 @@ export interface StartEndBar {
 export interface LossBar {
   kind: 'loss';
   value: number;
-  subcat: string;
+  category: string;
 }
 
 export type WaterfallBar = StartEndBar | LossBar;
 
+const MIN_MS = 60_000;
+
 export function generateWaterfallData(
-  plan: PlanItem[],
+  plan: PlanBlock[],
   reality: RealityEntry[]
 ): WaterfallBar[] {
   const totalPlannedMins = plan.reduce((sum, item) => sum + item.durationMins, 0);
 
-  // Group unplanned reality entries by subcat (case-sensitive — no normalization).
-  const lossBySubcat = new Map<string, number>();
+  // Unplanned = planned === false. In v3 there is no `type` field; breaks are
+  // unplanned with category 'lunch' / 'break' and land here like any other.
+  const lossByCategory = new Map<string, number>();
   for (const entry of reality) {
-    if (entry.planned === false && entry.type === 'unplanned') {
-      lossBySubcat.set(
-        entry.subcat,
-        (lossBySubcat.get(entry.subcat) ?? 0) + entry.durationMins
+    if (entry.planned === false) {
+      const mins = (entry.endTimestamp - entry.startTimestamp) / MIN_MS;
+      lossByCategory.set(
+        entry.category,
+        (lossByCategory.get(entry.category) ?? 0) + mins
       );
     }
   }
 
-  const lossBars: LossBar[] = Array.from(lossBySubcat.entries()).map(
-    ([subcat, mins]) => ({
+  const lossBars: LossBar[] = Array.from(lossByCategory.entries()).map(
+    ([category, mins]) => ({
       kind: 'loss',
       value: -mins,
-      subcat,
+      category,
     })
   );
 
   const plannedExecutedMins = reality
     .filter((entry) => entry.planned === true)
-    .reduce((sum, entry) => sum + entry.durationMins, 0);
+    .reduce(
+      (sum, entry) => sum + (entry.endTimestamp - entry.startTimestamp) / MIN_MS,
+      0
+    );
 
   return [
     { kind: 'start', value: totalPlannedMins },

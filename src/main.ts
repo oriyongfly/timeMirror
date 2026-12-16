@@ -7,6 +7,14 @@ import { renderNight } from './views/night';
 import { renderAdmin, bindAdminEvents } from './views/admin';
 import { TelegramBridge } from './telegram/index';
 
+function applyThemeParams(): void {
+  const params = TelegramBridge.getThemeParams();
+  for (const [key, value] of Object.entries(params)) {
+    const cssVar = `--tg-${key.replace(/_/g, '-')}`;
+    document.documentElement.style.setProperty(cssVar, value);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const nav = document.getElementById('nav');
   if (!nav) {
@@ -19,6 +27,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch (err) {
     console.warn('[app] TelegramBridge.ready() failed', err);
   }
+  TelegramBridge.expand();
+
+  // ----- Theme -----
+  applyThemeParams();
+  TelegramBridge.onThemeChanged(() => {
+    applyThemeParams();
+  });
+
+  // ----- Viewport -----
+  document.documentElement.style.setProperty(
+    '--tg-viewport-height',
+    TelegramBridge.getViewportHeight() + 'px'
+  );
+  TelegramBridge.onViewportChanged((height) => {
+    document.documentElement.style.setProperty(
+      '--tg-viewport-height',
+      height + 'px'
+    );
+  });
 
   const store = createStore();
 
@@ -29,12 +56,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     admin: document.getElementById('view-admin'),
   };
 
-  // Bind events once per container. Renders are idempotent (clear + rebuild),
-  // so the delegated listeners survive re-renders.
   if (roots.morning) bindMorningEvents(roots.morning, store.dispatch);
-  if (roots.capture) bindCaptureEvents(roots.capture, store.dispatch);
-  if (roots.admin) bindAdminEvents(roots.admin, store.dispatch);
-  // night has no events.
+  if (roots.capture) bindCaptureEvents(roots.capture, store.dispatch, store.getState);
+  if (roots.admin) bindAdminEvents(roots.admin, store.dispatch, store.getState);
 
   function renderView(view: keyof typeof roots, state: ReturnType<typeof store.getState>): void {
     const root = roots[view];
@@ -49,17 +73,44 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function showView(view: string): void {
     document.querySelectorAll<HTMLElement>('.view').forEach((section) => {
-      section.hidden = section.id !== `view-${view}`;
+      section.classList.remove('active');
     });
+    const target = document.getElementById(`view-${view}`);
+    if (target) {
+      target.classList.add('active');
+    }
   }
 
-  // Subscribe: re-render the active view on every state change.
+  function updateNativeControls(view: string): void {
+    // ----- BackButton -----
+    if (view === 'morning') {
+      TelegramBridge.hideBackButton();
+    } else {
+      TelegramBridge.showBackButton(() => {
+        showView('morning');
+        store.dispatch({ type: 'SetView', view: 'morning' });
+      });
+    }
+
+    // ----- MainButton -----
+    if (view === 'capture') {
+      TelegramBridge.showMainButton('Log', () => {
+        const submitBtn = document.querySelector<HTMLButtonElement>(
+          '#view-capture [data-role="submit"]'
+        );
+        submitBtn?.click();
+      });
+    } else {
+      TelegramBridge.hideMainButton();
+    }
+  }
+
   store.subscribe((state) => {
-    const activeView = ((state.settings.view as string | undefined) ?? 'morning') as keyof typeof roots;
+    const activeView = (state.currentView ?? 'morning') as keyof typeof roots;
     renderView(activeView, state);
+    updateNativeControls(activeView);
   });
 
-  // Nav event delegation.
   nav.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -69,11 +120,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!view) return;
     showView(view);
     store.dispatch({ type: 'SetView', view });
+    updateNativeControls(view);
   });
 
-  // Initial render + view.
   const initialView = 'morning';
   showView(initialView);
   renderView(initialView, store.getState());
+  updateNativeControls(initialView);
   store.dispatch({ type: 'SetView', view: initialView });
 });

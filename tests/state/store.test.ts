@@ -1,29 +1,46 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createStore, reducer, type AppAction } from '../../src/state/store';
 import type { AppState, RealityEntry } from '../../src/domain/types';
-import { SAMPLE_PLAN, SAMPLE_REALITY } from '../fixtures/sampleDay';
+import {
+  SAMPLE_PLAN,
+  SAMPLE_REALITY,
+  REFERENCE_MS,
+  MIN_MS,
+  DATE_KEY,
+} from '../fixtures/sampleDay';
 
 function makeInitialState(overrides: Partial<AppState> = {}): AppState {
   return {
-    date: '2025-01-01',
     plan: [...SAMPLE_PLAN],
     reality: [...SAMPLE_REALITY],
-    completions: {},
-    settings: {},
+    completions: [],
+    templates: [],
+    days: [],
+    settings: {
+      timeFormat: '12h',
+      dayStartHour: 8,
+      theme: 'system',
+    },
+    meta: {
+      version: 3,
+      createdAt: REFERENCE_MS,
+      lastMigratedAt: REFERENCE_MS,
+    },
+    currentView: 'morning',
+    activeTimer: null,
     ...overrides,
   };
 }
 
 const NEW_ENTRY: RealityEntry = {
-  text: 'Extra',
-  startTime: '1:00 PM',
-  endTime: '1:30 PM',
-  startMins: 300,
-  endMins: 330,
-  durationMins: 30,
-  type: 'unplanned',
+  id: 'r-new',
+  dateKey: DATE_KEY,
+  startTimestamp: REFERENCE_MS + 300 * MIN_MS,
+  endTimestamp: REFERENCE_MS + 330 * MIN_MS,
+  description: 'Extra',
   planned: false,
-  subcat: 'extra',
+  category: 'extra',
+  source: 'manual',
 };
 
 describe('createStore', () => {
@@ -69,18 +86,16 @@ describe('createStore', () => {
     expect(store.getState()).toBe(before);
   });
 
-  it('ToggleCompletion flips the correct index', () => {
+  it('dispatch fires subscriber and calls save', () => {
     const store = createStore({ load: loadMock, save: saveMock });
-    store.dispatch({ type: 'ToggleCompletion', index: 0 });
-    expect(store.getState().completions[0]).toBe(true);
-    store.dispatch({ type: 'ToggleCompletion', index: 0 });
-    expect(store.getState().completions[0]).toBeUndefined();
-  });
+    const listener = vi.fn();
+    store.subscribe(listener);
 
-  it('SetView changes currentView via settings', () => {
-    const store = createStore({ load: loadMock, save: saveMock });
-    store.dispatch({ type: 'SetView', view: 'night' });
-    expect(store.getState().settings.view).toBe('night');
+    store.dispatch({ type: 'AddRealityEntry', entry: NEW_ENTRY });
+    store.dispatch({ type: 'ClearReality' });
+
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(saveMock).toHaveBeenCalledTimes(2);
   });
 
   it('reload() replaces state with load() output', () => {
@@ -91,29 +106,13 @@ describe('createStore', () => {
     expect(store.getState()).toEqual(fresh);
   });
 
-  it('save is called once per dispatch', () => {
-    const store = createStore({ load: loadMock, save: saveMock });
-    store.dispatch({ type: 'SetView', view: 'capture' });
-    store.dispatch({ type: 'SetView', view: 'admin' });
-    expect(saveMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('subscriber receives new state after each dispatch', () => {
-    const store = createStore({ load: loadMock, save: saveMock });
-    const seen: string[] = [];
-    store.subscribe((s) => seen.push(s.settings.view as string ?? ''));
-    store.dispatch({ type: 'SetView', view: 'morning' });
-    store.dispatch({ type: 'SetView', view: 'night' });
-    expect(seen).toEqual(['morning', 'night']);
-  });
-
   it('unsubscribe stops notifications', () => {
     const store = createStore({ load: loadMock, save: saveMock });
     const listener = vi.fn();
     const unsub = store.subscribe(listener);
-    store.dispatch({ type: 'SetView', view: 'capture' });
+    store.dispatch({ type: 'ClearReality' });
     unsub();
-    store.dispatch({ type: 'SetView', view: 'admin' });
+    store.dispatch({ type: 'ClearReality' });
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -147,6 +146,87 @@ describe('createStore', () => {
     expect(() => store.dispatch({ type: 'ClearReality' })).not.toThrow();
     errSpy.mockRestore();
   });
+
+  // ----- Timer actions -----
+
+  it('StartTimer sets activeTimer with the correct description, category, planned, and a recent startTimestamp', () => {
+    const store = createStore({ load: loadMock, save: saveMock });
+
+    const before = Date.now();
+    store.dispatch({
+      type: 'StartTimer',
+      description: 'Writing spec',
+      category: 'deep-work',
+      planned: true,
+    });
+    const after = Date.now();
+
+    const timer = store.getState().activeTimer;
+    expect(timer).not.toBeNull();
+    expect(timer!.description).toBe('Writing spec');
+    expect(timer!.category).toBe('deep-work');
+    expect(timer!.planned).toBe(true);
+    expect(timer!.startTimestamp).toBeGreaterThanOrEqual(before);
+    expect(timer!.startTimestamp).toBeLessThanOrEqual(after);
+  });
+
+  it('StartTimer replaces an existing active timer without throwing', () => {
+    const store = createStore({ load: loadMock, save: saveMock });
+    store.dispatch({
+      type: 'StartTimer',
+      description: 'First',
+      category: 'admin',
+      planned: false,
+    });
+    expect(() =>
+      store.dispatch({
+        type: 'StartTimer',
+        description: 'Second',
+        category: 'emails',
+        planned: true,
+      })
+    ).not.toThrow();
+
+    const timer = store.getState().activeTimer;
+    expect(timer!.description).toBe('Second');
+    expect(timer!.category).toBe('emails');
+    expect(timer!.planned).toBe(true);
+  });
+
+  it('StopTimer creates a RealityEntry with source "timer" and clears activeTimer', () => {
+    const store = createStore({ load: loadMock, save: saveMock });
+    store.dispatch({
+      type: 'StartTimer',
+      description: 'Deep work',
+      category: 'deep-work',
+      planned: true,
+    });
+    const started = store.getState().activeTimer!;
+    const realityBefore = store.getState().reality.length;
+    const endTimestamp = started.startTimestamp + 25 * MIN_MS;
+
+    store.dispatch({ type: 'StopTimer', endTimestamp });
+
+    const state = store.getState();
+    expect(state.activeTimer).toBeNull();
+    expect(state.reality).toHaveLength(realityBefore + 1);
+
+    const entry = state.reality.at(-1)!;
+    expect(entry.source).toBe('timer');
+    expect(entry.startTimestamp).toBe(started.startTimestamp);
+    expect(entry.endTimestamp).toBe(endTimestamp);
+    expect(entry.description).toBe('Deep work');
+    expect(entry.category).toBe('deep-work');
+    expect(entry.planned).toBe(true);
+  });
+
+  it('StopTimer when no timer is active returns state unchanged', () => {
+    const store = createStore({ load: loadMock, save: saveMock });
+    const before = store.getState();
+    store.dispatch({ type: 'StopTimer', endTimestamp: Date.now() });
+    expect(store.getState()).toBe(before);
+    expect(store.getState().reality).toHaveLength(SAMPLE_REALITY.length);
+  });
 });
 
 describe('reducer — pure', () => {
@@ -156,8 +236,6 @@ describe('reducer — pure', () => {
     const actions: AppAction[] = [
       { type: 'AddRealityEntry', entry: NEW_ENTRY },
       { type: 'DeleteRealityEntry', index: 0 },
-      { type: 'ToggleCompletion', index: 0 },
-      { type: 'SetView', view: 'night' },
     ];
     for (const a of actions) reducer(initial, a);
     expect(initial).toEqual(snapshot);

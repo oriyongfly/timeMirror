@@ -1,34 +1,94 @@
-﻿export interface PlanItem {
-  time: string;          // "8:00 AM"
-  label: string;
+﻿export type Priority = 'must-do' | 'should-do' | 'nice-to-have';
+export type TimeFormat = '12h' | '24h';
+export type Theme = 'light' | 'dark' | 'system';
+export type EntrySource = 'manual' | 'timer';
+
+export interface PlanBlock {
+  id: string;
+  dateKey: string;
+  startTimestamp: number;
   durationMins: number;
-  startMins: number;     // minutes since 8:00 AM base
+  label: string;
+  category: string;
+  priority: Priority;
+  mustDo: boolean;
+  estimatedMins?: number;
+  templateOrigin?: string;
 }
 
 export interface RealityEntry {
-  text: string;
-  startTime: string;     // "8:00 AM"
-  endTime: string;
-  startMins: number;
-  endMins: number;
-  durationMins: number;
-  type: string;          // "planned" | "unplanned" | "break"
+  id: string;
+  dateKey: string;
+  startTimestamp: number;
+  endTimestamp: number;
+  description: string;
   planned: boolean;
-  subcat: string;        // "deep-work" | "emails" | "notifications" | "social"
+  category: string;
+  linkedPlanBlockId?: string;
+  source: EntrySource;
 }
 
-export interface Completions {
-  [planItemIndex: number]: boolean;
+export interface Completion {
+  planBlockId: string;
+  completed: boolean;
+  completedAt?: number;
+}
+
+export interface TemplateBlock {
+  offsetMins: number;
+  durationMins: number;
+  label: string;
+  category: string;
+  priority: Priority;
+  mustDo: boolean;
+  estimatedMins?: number;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  weekdayHint?: number;
+  blocks: TemplateBlock[];
 }
 
 export interface Settings {
-  [key: string]: unknown;
+  timeFormat: TimeFormat;
+  dayStartHour: number;
+  theme: Theme;
+  reminderMorningTime?: string;
+  reminderEveningTime?: string;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+}
+
+export interface SchemaMeta {
+  version: number;
+  createdAt: number;
+  lastMigratedAt: number;
+}
+
+export interface Day {
+  dateKey: string;
+  timezone: string;
+  dayStartHour: number;
+  notes?: string;
+}
+
+export interface ActiveTimer {
+  startTimestamp: number;
+  description: string;
+  category: string;
+  planned: boolean;
 }
 
 export interface AppState {
-  date: string;
-  plan: PlanItem[];
+  plan: PlanBlock[];
   reality: RealityEntry[];
-  completions: Completions;
+  completions: Completion[];
+  templates: Template[];
+  days: Day[];
   settings: Settings;
+  meta: SchemaMeta;
+  currentView: string;
+  activeTimer: ActiveTimer | null;
 }

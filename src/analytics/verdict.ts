@@ -1,4 +1,4 @@
-﻿import type { PlanItem, RealityEntry } from '../domain/types';
+﻿import type { PlanBlock, RealityEntry } from '../domain/types';
 import { getCategoryBreakdown } from './categories';
 import { getDayStats } from './stats';
 
@@ -20,60 +20,68 @@ export interface VerdictResult {
   distractionLine: string;
 }
 
+const MIN_MS = 60_000;
+const DAY_START_HOUR = 8;
+
+function dayStartMs(dateKey: string): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, DAY_START_HOUR, 0, 0);
+}
+
 export function buildNightData(
-  plan: PlanItem[],
+  plan: PlanBlock[],
   reality: RealityEntry[]
 ): NightData {
-  // Reuse existing analytics.
-  const stats = getDayStats(plan, reality, {});
+  const stats = getDayStats(plan, reality, []);
   const breakdown = getCategoryBreakdown(reality);
 
-  // Top category: highest totalMins (breakdown is already sorted desc).
-  const topCategory = breakdown.length > 0 ? breakdown[0].subcat : 'N/A';
+  const topCategory = breakdown.length > 0 ? breakdown[0].category : 'N/A';
 
-  // Biggest time sink: highest unplannedMins, but breaks don't count as sinks.
-  // Build the candidate set of subcats that have ≥1 unplanned (non-break) entry.
+  // v3 has no `type` field. Every unplanned entry — including breaks — is a
+  // time-sink candidate. Phase 5's breakMins metric will refine this.
   const sinkCandidates = new Set<string>();
   for (const entry of reality) {
-    if (entry.planned === false && entry.type !== 'break') {
-      sinkCandidates.add(entry.subcat);
-    }
+    if (entry.planned === false) sinkCandidates.add(entry.category);
   }
 
   let biggestTimeSink = 'N/A';
   let maxUnplanned = 0;
   for (const cat of breakdown) {
-    if (!sinkCandidates.has(cat.subcat)) continue;
+    if (!sinkCandidates.has(cat.category)) continue;
     if (cat.unplannedMins > maxUnplanned) {
       maxUnplanned = cat.unplannedMins;
-      biggestTimeSink = cat.subcat;
+      biggestTimeSink = cat.category;
     }
   }
 
-  // Most productive hour: bucket planned reality entries by the hour
-  // (startMins / 60, floor), sum durationMins per bucket, take the max.
+  // Bucket planned entries by the local hour-of-day (derived from dateKey + base).
   const hourBuckets = new Map<number, number>();
   for (const entry of reality) {
-    if (entry.planned) {
-      const hour = Math.floor(entry.startMins / 60);
-      hourBuckets.set(hour, (hourBuckets.get(hour) ?? 0) + entry.durationMins);
-    }
+    if (!entry.planned) continue;
+    const startMins = (entry.startTimestamp - dayStartMs(entry.dateKey)) / MIN_MS;
+    const hour = Math.floor(startMins / 60);
+    const mins = (entry.endTimestamp - entry.startTimestamp) / MIN_MS;
+    hourBuckets.set(hour, (hourBuckets.get(hour) ?? 0) + mins);
   }
+
   let mostProductiveHour = 'N/A';
   let maxHourMins = 0;
   for (const [hour, mins] of hourBuckets.entries()) {
     if (mins > maxHourMins) {
       maxHourMins = mins;
-      const hourStart = hour * 60; // minutes since 8:00 AM base
-      const hour12 = ((hourStart + 480) / 60 + 11) % 12 + 1; // 1..12
-      const period = hourStart + 480 < 12 * 60 ? 'AM' : 'PM';
+      const absoluteHour = DAY_START_HOUR + hour;
+      const hour12 = ((absoluteHour + 11) % 12) + 1;
+      const period = absoluteHour < 12 ? 'AM' : 'PM';
       mostProductiveHour = `${hour12}:00 ${period}`;
     }
   }
 
   const unplannedMins = reality
     .filter((e) => !e.planned)
-    .reduce((sum, e) => sum + e.durationMins, 0);
+    .reduce(
+      (sum, e) => sum + (e.endTimestamp - e.startTimestamp) / MIN_MS,
+      0
+    );
 
   return {
     totalPlannedMins: stats.totalPlannedMins,

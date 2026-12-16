@@ -1,5 +1,6 @@
 ﻿import type { AppState } from '../domain/types';
 import type { Store } from '../state/store';
+import { TelegramBridge } from '../telegram/index';
 
 export function renderMorning(state: AppState, root?: HTMLElement): void {
   const container = root ?? document.getElementById('view-morning');
@@ -18,7 +19,11 @@ export function renderMorning(state: AppState, root?: HTMLElement): void {
   const list = document.createElement('div');
   list.className = 'plan-list';
 
-  state.plan.forEach((item, index) => {
+  state.plan.forEach((item) => {
+    const completed = state.completions.some(
+      (c) => c.planBlockId === item.id && c.completed
+    );
+
     const row = document.createElement('div');
     row.className = 'plan-item';
 
@@ -27,8 +32,8 @@ export function renderMorning(state: AppState, root?: HTMLElement): void {
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
-    checkbox.checked = Boolean(state.completions[index]);
-    checkbox.dataset.index = String(index);
+    checkbox.checked = completed;
+    checkbox.dataset.planBlockId = item.id;
 
     const text = document.createElement('span');
     text.className = 'plan-item-text';
@@ -52,12 +57,10 @@ export function bindMorningEvents(
     if (!(target instanceof HTMLInputElement)) return;
     if (target.type !== 'checkbox') return;
 
-    const indexAttr = target.dataset.index;
-    if (indexAttr === undefined) return;
+    const planBlockId = target.dataset.planBlockId;
+    if (!planBlockId) return;
 
-    const index = Number(indexAttr);
-    if (!Number.isInteger(index)) return;
-
-    dispatch({ type: 'ToggleCompletion', index });
+    dispatch({ type: 'ToggleCompletion', planBlockId });
+    TelegramBridge.hapticLight();
   });
 }

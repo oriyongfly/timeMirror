@@ -15,25 +15,15 @@ describe('buildNightData', () => {
     // Planned-executed / total-reality = 210 / 300 = 70%.
     expect(night.plannedPercent).toBe(70);
 
-    // Unplanned = notifications(15) + social(20) + lunch(40) + notifications(15) = 90?
-    // Wait — spec says 75. Recheck: 15 + 20 + 40 + 15 = 90.
-    // But fixture has notifications 15 + 15, social 20, lunch 40 → 90.
-    // Spec says "notifications, social, lunch, notifications" = 75.
-    // 15 + 20 + 40 = 75 only if one notifications entry is excluded.
-    // Recompute strictly: all planned === false entries:
-    //   notifications 15 (idx 2)
-    //   social        20 (idx 4)
-    //   lunch         40 (idx 5)
-    //   notifications 15 (idx 7)
-    //   total = 90
-    // → assert 90 per actual fixture; spec's "75" drops one notifications entry.
+    // Unplanned = notifications(15) + social(20) + lunch(40) + notifications(15) = 90.
     expect(night.unplannedMins).toBe(90);
 
     // Top category by totalMins: deep-work (105).
     expect(night.topCategory).toBe('deep-work');
 
-    // Biggest time sink by unplannedMins: notifications (15 + 15 = 30).
-    expect(night.biggestTimeSink).toBe('notifications');
+    // Biggest time sink by unplannedMins: v3 has no `type: 'break'`, so breaks
+    // are ordinary unplanned entries and compete. lunch (40) > notifications (30).
+    expect(night.biggestTimeSink).toBe('lunch');
 
     // Most productive hour: a real label, not the N/A sentinel.
     expect(night.mostProductiveHour).not.toBe('N/A');
@@ -78,7 +68,7 @@ describe('generateVerdict', () => {
     const verdict = generateVerdict(night);
 
     expect(verdict.plannedLine).toContain('70%');
-    expect(verdict.timeSinkLine).toContain('notifications');
+    expect(verdict.timeSinkLine).toContain('lunch');
     expect(verdict.distractionLine).toContain('90');
     expect(verdict.productiveHourLine).not.toContain('N/A');
   });

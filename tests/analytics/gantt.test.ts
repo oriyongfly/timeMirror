@@ -1,16 +1,19 @@
 ﻿import { describe, it, expect } from 'vitest';
 import { generateGanttData, type GanttBar } from '../../src/analytics/gantt';
-import { SAMPLE_PLAN, SAMPLE_REALITY } from '../fixtures/sampleDay';
+import {
+  SAMPLE_PLAN,
+  SAMPLE_REALITY,
+  REFERENCE_MS,
+  MIN_MS,
+  DATE_KEY,
+} from '../fixtures/sampleDay';
+import type { RealityEntry } from '../../src/domain/types';
 
 describe('generateGanttData', () => {
   it('returns one bar per reality entry, sorted by startMins', () => {
     const data = generateGanttData(SAMPLE_PLAN, SAMPLE_REALITY);
-
-    // Sample reality is back-to-back → no gaps → 8 bars.
     expect(Array.isArray(data)).toBe(true);
     expect(data).toHaveLength(8);
-
-    // Sorted ascending by startMins.
     for (let i = 1; i < data.length; i++) {
       expect(data[i].startMins).toBeGreaterThanOrEqual(data[i - 1].startMins);
     }
@@ -27,10 +30,20 @@ describe('generateGanttData', () => {
   });
 
   it('inserts a gap bar between entries separated by a positive span', () => {
-    const gapped = [
-      { text: 'A', startTime: '8:00 AM', endTime: '8:30 AM', startMins: 0,  endMins: 30,  durationMins: 30, type: 'planned', planned: true,  subcat: 'a' },
-      // gap: 30 → 40
-      { text: 'B', startTime: '8:40 AM', endTime: '9:10 AM', startMins: 40, endMins: 70,  durationMins: 30, type: 'planned', planned: true,  subcat: 'b' },
+    const gapped: RealityEntry[] = [
+      {
+        id: 'g-1', dateKey: DATE_KEY,
+        startTimestamp: REFERENCE_MS,
+        endTimestamp: REFERENCE_MS + 30 * MIN_MS,
+        description: 'A', planned: true, category: 'a', source: 'manual',
+      },
+      // gap: 30 → 40 (10 mins)
+      {
+        id: 'g-2', dateKey: DATE_KEY,
+        startTimestamp: REFERENCE_MS + 40 * MIN_MS,
+        endTimestamp: REFERENCE_MS + 70 * MIN_MS,
+        description: 'B', planned: true, category: 'b', source: 'manual',
+      },
     ];
     const data = generateGanttData(SAMPLE_PLAN, gapped);
     const gaps = data.filter((b: GanttBar) => b.type === 'gap');
@@ -41,7 +54,6 @@ describe('generateGanttData', () => {
   });
 
   it('returns an empty array when reality is empty', () => {
-    const data = generateGanttData(SAMPLE_PLAN, []);
-    expect(data).toEqual([]);
+    expect(generateGanttData(SAMPLE_PLAN, [])).toEqual([]);
   });
 });
