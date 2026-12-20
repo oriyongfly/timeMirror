@@ -79,6 +79,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (target) {
       target.classList.add('active');
     }
+
+    // Body theme class
+    const bodyClassMap: Record<string, string> = {
+      morning: 'morning',
+      capture: 'day',
+      night: 'night',
+      admin: 'admin',
+    };
+    document.body.className = bodyClassMap[view] ?? '';
+
+    // Nav active state
+    nav!.querySelectorAll<HTMLElement>('button').forEach((button) => {
+      button.classList.remove('active');
+    });
+    const activeNavButton = nav!.querySelector<HTMLElement>(
+      `[data-view="${view}"]`
+    );
+    if (activeNavButton) {
+      activeNavButton.classList.add('active');
+    }
   }
 
   function updateNativeControls(view: string): void {

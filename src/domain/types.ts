@@ -81,6 +81,21 @@ export interface ActiveTimer {
   planned: boolean;
 }
 
+export interface DailySummary {
+  dateKey: string;
+  planFidelity: number;
+  interruptionCount: number;
+  interruptionCost: number;
+  longestFocusRun: number;
+  contextSwitches: number;
+  unaccountedMins: number;
+  avgBlockExecution: number;
+  bestFocusHour: number | null;
+  highestFailureHour: number | null;
+  totalPlannedMins: number;
+  totalRealityMins: number;
+}
+
 export interface AppState {
   plan: PlanBlock[];
   reality: RealityEntry[];
@@ -91,4 +106,5 @@ export interface AppState {
   meta: SchemaMeta;
   currentView: string;
   activeTimer: ActiveTimer | null;
+  summaries: DailySummary[];
 }

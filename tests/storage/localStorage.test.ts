@@ -20,6 +20,7 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     completions: [{ planBlockId: 'pb-exercise', completed: true }],
     templates: [],
     days: [],
+    summaries: [],
     settings: {
       timeFormat: '12h',
       dayStartHour: 8,

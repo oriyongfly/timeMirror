@@ -4,6 +4,7 @@
   RealityEntry,
   Completion,
   ActiveTimer,
+  DailySummary,
 } from '../domain/types';
 import type { StorageAdapter } from '../storage/interface';
 import { loadData, saveData } from '../storage/localStorage';
@@ -26,7 +27,8 @@ export type AppAction =
   | { type: 'SetView'; view: string }
   | { type: 'ReplaceAll'; state: AppState }
   | { type: 'StartTimer'; description: string; category: string; planned: boolean }
-  | { type: 'StopTimer'; endTimestamp: number };
+  | { type: 'StopTimer'; endTimestamp: number }
+  | { type: 'AddSummary'; summary: DailySummary };
 
 // ----- Reducer -----
 
@@ -180,6 +182,18 @@ export function reducer(state: AppState, action: AppAction): AppState {
         reality: [...state.reality, entry],
         activeTimer: null,
       };
+    }
+    case 'AddSummary': {
+      const { summary } = action;
+      const existingIndex = state.summaries.findIndex(
+        (s) => s.dateKey === summary.dateKey
+      );
+      if (existingIndex === -1) {
+        return { ...state, summaries: [...state.summaries, summary] };
+      }
+      const summaries = state.summaries.slice();
+      summaries[existingIndex] = summary;
+      return { ...state, summaries };
     }
 
     default:

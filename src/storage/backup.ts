@@ -104,6 +104,7 @@ export function importData(
     completions: Array.isArray(data.completions) ? data.completions : [],
     templates: Array.isArray(data.templates) ? data.templates : [],
     days: Array.isArray(data.days) ? data.days : [],
+    summaries: Array.isArray(data.summaries) ? data.summaries : [],
     settings:
       typeof data.settings === 'object' && data.settings !== null
         ? data.settings

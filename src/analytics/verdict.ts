@@ -1,11 +1,13 @@
 ﻿import type { PlanBlock, RealityEntry } from '../domain/types';
 import { getCategoryBreakdown } from './categories';
 import { getDayStats } from './stats';
+import { linkEntriesToBlocks, computeBlockExecutionMap } from './linking';
 
 export interface NightData {
   totalPlannedMins: number;
   totalRealityMins: number;
   plannedPercent: number;
+  avgBlockExecution: number;
   unplannedMins: number;
   topCategory: string;
   biggestTimeSink: string;
@@ -32,15 +34,30 @@ export function buildNightData(
   plan: PlanBlock[],
   reality: RealityEntry[]
 ): NightData {
-  const stats = getDayStats(plan, reality, []);
-  const breakdown = getCategoryBreakdown(reality);
+  // Link reality entries to plan blocks first; everything below uses the
+  // linked array so per-block execution and category breakdowns agree.
+  const linkedReality = linkEntriesToBlocks(plan, reality);
+
+  const stats = getDayStats(plan, linkedReality, []);
+  const breakdown = getCategoryBreakdown(linkedReality);
+
+  // Mean execution across all plan blocks. 0 when there is no plan, 0 when
+  // no block was executed. Not capped above 100 — each block is already
+  // capped at 200% inside blockExecution.
+  let avgBlockExecution = 0;
+  if (plan.length > 0) {
+    const executionMap = computeBlockExecutionMap(plan, linkedReality);
+    let total = 0;
+    for (const pct of executionMap.values()) total += pct;
+    avgBlockExecution = total / plan.length;
+  }
 
   const topCategory = breakdown.length > 0 ? breakdown[0].category : 'N/A';
 
   // v3 has no `type` field. Every unplanned entry — including breaks — is a
   // time-sink candidate. Phase 5's breakMins metric will refine this.
   const sinkCandidates = new Set<string>();
-  for (const entry of reality) {
+  for (const entry of linkedReality) {
     if (entry.planned === false) sinkCandidates.add(entry.category);
   }
 
@@ -56,7 +73,7 @@ export function buildNightData(
 
   // Bucket planned entries by the local hour-of-day (derived from dateKey + base).
   const hourBuckets = new Map<number, number>();
-  for (const entry of reality) {
+  for (const entry of linkedReality) {
     if (!entry.planned) continue;
     const startMins = (entry.startTimestamp - dayStartMs(entry.dateKey)) / MIN_MS;
     const hour = Math.floor(startMins / 60);
@@ -76,7 +93,7 @@ export function buildNightData(
     }
   }
 
-  const unplannedMins = reality
+  const unplannedMins = linkedReality
     .filter((e) => !e.planned)
     .reduce(
       (sum, e) => sum + (e.endTimestamp - e.startTimestamp) / MIN_MS,
@@ -87,6 +104,7 @@ export function buildNightData(
     totalPlannedMins: stats.totalPlannedMins,
     totalRealityMins: stats.totalRealityMins,
     plannedPercent: stats.plannedPercent,
+    avgBlockExecution,
     unplannedMins,
     topCategory,
     biggestTimeSink,

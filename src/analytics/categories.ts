@@ -1,4 +1,5 @@
 ﻿import type { RealityEntry } from '../domain/types';
+import { normalizeCategory } from '../domain/categories';
 
 export interface CategoryBreakdown {
   category: string;
@@ -17,16 +18,17 @@ export function getCategoryBreakdown(
 
   for (const entry of reality) {
     const mins = (entry.endTimestamp - entry.startTimestamp) / MIN_MS;
-    let group = groups.get(entry.category);
+    const category = normalizeCategory(entry.category);
+    let group = groups.get(category);
     if (!group) {
       group = {
-        category: entry.category,
+        category,
         totalMins: 0,
         plannedMins: 0,
         unplannedMins: 0,
         entryCount: 0,
       };
-      groups.set(entry.category, group);
+      groups.set(category, group);
     }
     group.totalMins += mins;
     group.entryCount += 1;

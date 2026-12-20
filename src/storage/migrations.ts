@@ -139,6 +139,7 @@ function migrateV2ToV3(data: unknown): unknown {
     completions,
     templates: [],
     days: [],
+    summaries: [],
     settings: { ...DEFAULT_SETTINGS },
     meta: freshMeta(),
     currentView: 'morning',

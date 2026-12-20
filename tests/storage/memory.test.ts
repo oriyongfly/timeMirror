@@ -19,6 +19,7 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     ],
     templates: [],
     days: [],
+    summaries: [],
     settings: {
       timeFormat: '12h',
       dayStartHour: 8,

@@ -7,6 +7,7 @@
   Day,
   SchemaMeta,
   Settings,
+  DailySummary,
 } from '../domain/types';
 import type { StorageAdapter } from './interface';
 import { validatePlan, validateRealityEntry } from '../domain/validation';
@@ -32,6 +33,7 @@ export const DEFAULT_STATE: AppState = {
   completions: [],
   templates: [],
   days: [],
+  summaries: [],
   settings: DEFAULT_SETTINGS,
   meta: freshMeta(),
   currentView: 'morning',
@@ -78,6 +80,7 @@ function cloneDefault(): AppState {
     completions: [],
     templates: [],
     days: [],
+    summaries: [],
     settings: { ...DEFAULT_SETTINGS },
     meta: freshMeta(),
     currentView: 'morning',
@@ -217,12 +220,17 @@ export function loadData(): AppState {
       ? (candidate.activeTimer as AppState['activeTimer'])
       : null;
 
+  const summaries: DailySummary[] = Array.isArray(candidate.summaries)
+    ? (candidate.summaries as DailySummary[])
+    : [];
+
   return {
     plan: candidate.plan as PlanBlock[],
     reality: migratedReality,
     completions,
     templates,
     days,
+    summaries,
     settings,
     meta,
     currentView: typeof candidate.currentView === 'string'
