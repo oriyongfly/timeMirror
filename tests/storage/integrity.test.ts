@@ -35,6 +35,10 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     currentView: 'morning',
     activeTimer: null,
     ...overrides,
+    activeExperiment: overrides.activeExperiment ?? null,
+    experiments: overrides.experiments ?? [],
+    selectedDateKey: overrides.selectedDateKey ?? '2025-01-15',
+    editOverride: overrides.editOverride ?? false,
   };
 }
 

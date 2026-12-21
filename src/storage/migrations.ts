@@ -7,6 +7,7 @@ import type {
   SchemaMeta,
 } from '../domain/types';
 import { migrateRealityEntry } from './localStorage';
+import { todayKey } from '../domain/dates';
 
 const MIN_MS = 60_000;
 
@@ -144,6 +145,10 @@ function migrateV2ToV3(data: unknown): unknown {
     meta: freshMeta(),
     currentView: 'morning',
     activeTimer: null,
+    activeExperiment: null,
+    experiments: [],
+    selectedDateKey: todayKey(),
+    editOverride: false,
   } satisfies AppState;
 }
 

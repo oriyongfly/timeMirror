@@ -1,0 +1,1532 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > aggregateHourlyHistory (single-day history) 1`] = `
+Map {
+  9 => {
+    "avgInterruptionCount": 2,
+    "avgInterruptionMins": 45,
+    "avgPlannedMins": 30,
+    "dayCount": 1,
+    "hour": 9,
+  },
+  10 => {
+    "avgInterruptionCount": 1,
+    "avgInterruptionMins": 15,
+    "avgPlannedMins": 30,
+    "dayCount": 1,
+    "hour": 10,
+  },
+  11 => {
+    "avgInterruptionCount": 1,
+    "avgInterruptionMins": 30,
+    "avgPlannedMins": 45,
+    "dayCount": 1,
+    "hour": 11,
+  },
+  12 => {
+    "avgInterruptionCount": 1,
+    "avgInterruptionMins": 15,
+    "avgPlannedMins": 0,
+    "dayCount": 1,
+    "hour": 12,
+  },
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > avgRecoveryMins 1`] = `10`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > bestFocusHour 1`] = `11`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > blockExecution (first plan block) 1`] = `50`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > buildDailySummary 1`] = `
+{
+  "avgBlockExecution": 41.666666666666664,
+  "bestFocusHour": 11,
+  "contextSwitches": 7,
+  "dateKey": "2025-01-16",
+  "highestFailureHour": 9,
+  "interruptionCost": 105,
+  "interruptionCount": 5,
+  "longestFocusRun": 45,
+  "planFidelity": 50,
+  "totalPlannedMins": 240,
+  "totalRealityMins": 210,
+  "unaccountedMins": 750,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > buildNightData + generateVerdict 1`] = `
+{
+  "avgBlockExecution": 41.666666666666664,
+  "biggestTimeSink": "social",
+  "distractionCost": 105,
+  "longestFocusRun": 45,
+  "mostProductiveHour": "11:00 AM",
+  "planAdherence": 66.66666666666666,
+  "plannedPercent": 50,
+  "topCategory": "deep-work",
+  "totalPlannedMins": 240,
+  "totalRealityMins": 210,
+  "unplannedMins": 105,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > buildNightData + generateVerdict 2`] = `
+{
+  "distractionLine": "Distraction cost: 105 mins.",
+  "plannedLine": "High distraction cost: 105 mins lost to unplanned interruptions.",
+  "productiveHourLine": "Keep the habit going — log again tomorrow.",
+  "timeSinkLine": "You showed up today: You logged 210 mins of activity.",
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > computeBlockExecutionMap 1`] = `
+Map {
+  "chaotic-pb-1" => 50,
+  "chaotic-pb-2" => 75,
+  "chaotic-pb-3" => 0,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > computeDayMetrics 1`] = `
+{
+  "contextSwitches": 7,
+  "dateKey": "2025-01-16",
+  "interruptionCost": 105,
+  "interruptionCount": 5,
+  "longestFocusRun": 45,
+  "planFidelity": 50,
+  "unaccountedMins": 750,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > contextSwitches 1`] = `7`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > detectPatterns (3-day repeated history) 1`] = `
+[
+  {
+    "evidenceLine": "After social, you went to deep-work 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 3.5,
+      "expectedCount": 0.8571428571428571,
+      "fromCategory": "social",
+      "toCategory": "deep-work",
+    },
+  },
+  {
+    "evidenceLine": "After notifications, you went to emails 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 3.5,
+      "expectedCount": 0.8571428571428571,
+      "fromCategory": "notifications",
+      "toCategory": "emails",
+    },
+  },
+  {
+    "evidenceLine": "After emails, you went to social 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 3.5,
+      "expectedCount": 0.8571428571428571,
+      "fromCategory": "emails",
+      "toCategory": "social",
+    },
+  },
+  {
+    "evidenceLine": "After deep-work, you went to notifications 6 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 6,
+      "dayCount": 3,
+      "excessRatio": 2.333333333333333,
+      "expectedCount": 2.5714285714285716,
+      "fromCategory": "deep-work",
+      "toCategory": "notifications",
+    },
+  },
+  {
+    "evidenceLine": "After notifications, you went to social 3 times on 3 of 3 days.",
+    "severity": "medium",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 1.75,
+      "expectedCount": 1.7142857142857142,
+      "fromCategory": "notifications",
+      "toCategory": "social",
+    },
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > estimateRatios 1`] = `
+Map {
+  "deep-work" => 0.5,
+  "emails" => 0.75,
+  "admin" => 0,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > generateFlowChains 1`] = `
+[
+  {
+    "entries": [
+      {
+        "category": "notifications",
+        "dateKey": "2025-01-16",
+        "description": "Notifications",
+        "endTimestamp": 1737020700000,
+        "id": "chaotic-r-2",
+        "planned": false,
+        "source": "manual",
+        "startTimestamp": 1737019800000,
+      },
+      {
+        "category": "social",
+        "dateKey": "2025-01-16",
+        "description": "Social",
+        "endTimestamp": 1737022500000,
+        "id": "chaotic-r-3",
+        "planned": false,
+        "source": "manual",
+        "startTimestamp": 1737020700000,
+      },
+    ],
+    "length": 2,
+    "totalMins": 45,
+    "type": "distraction-cascade",
+  },
+  {
+    "entries": [
+      {
+        "category": "social",
+        "dateKey": "2025-01-16",
+        "description": "Social",
+        "endTimestamp": 1737029700000,
+        "id": "chaotic-r-7",
+        "planned": false,
+        "source": "manual",
+        "startTimestamp": 1737027900000,
+      },
+      {
+        "category": "notifications",
+        "dateKey": "2025-01-16",
+        "description": "Notifications",
+        "endTimestamp": 1737030600000,
+        "id": "chaotic-r-8",
+        "planned": false,
+        "source": "manual",
+        "startTimestamp": 1737029700000,
+      },
+    ],
+    "length": 2,
+    "totalMins": 45,
+    "type": "distraction-cascade",
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > generateGanttData 1`] = `
+[
+  {
+    "durationMins": 30,
+    "label": "Deep Work",
+    "planned": true,
+    "startMins": 60,
+    "type": "planned",
+  },
+  {
+    "durationMins": 15,
+    "label": "Notifications",
+    "planned": false,
+    "startMins": 90,
+    "type": "unplanned",
+  },
+  {
+    "durationMins": 30,
+    "label": "Social",
+    "planned": false,
+    "startMins": 105,
+    "type": "unplanned",
+  },
+  {
+    "durationMins": 30,
+    "label": "Deep Work",
+    "planned": true,
+    "startMins": 135,
+    "type": "planned",
+  },
+  {
+    "durationMins": 15,
+    "label": "Notifications",
+    "planned": false,
+    "startMins": 165,
+    "type": "unplanned",
+  },
+  {
+    "durationMins": 45,
+    "label": "Emails",
+    "planned": true,
+    "startMins": 180,
+    "type": "planned",
+  },
+  {
+    "durationMins": 30,
+    "label": "Social",
+    "planned": false,
+    "startMins": 225,
+    "type": "unplanned",
+  },
+  {
+    "durationMins": 15,
+    "label": "Notifications",
+    "planned": false,
+    "startMins": 255,
+    "type": "unplanned",
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > generateWaterfallData 1`] = `
+[
+  {
+    "kind": "start",
+    "value": 240,
+  },
+  {
+    "category": "notifications",
+    "kind": "loss",
+    "value": -45,
+  },
+  {
+    "category": "social",
+    "kind": "loss",
+    "value": -60,
+  },
+  {
+    "kind": "end",
+    "value": 105,
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > getCategoryBreakdown 1`] = `
+[
+  {
+    "category": "deep-work",
+    "entryCount": 2,
+    "plannedMins": 60,
+    "totalMins": 60,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "social",
+    "entryCount": 2,
+    "plannedMins": 0,
+    "totalMins": 60,
+    "unplannedMins": 60,
+  },
+  {
+    "category": "notifications",
+    "entryCount": 3,
+    "plannedMins": 0,
+    "totalMins": 45,
+    "unplannedMins": 45,
+  },
+  {
+    "category": "emails",
+    "entryCount": 1,
+    "plannedMins": 45,
+    "totalMins": 45,
+    "unplannedMins": 0,
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > getDayStats 1`] = `
+{
+  "completedCount": 0,
+  "plannedPercent": 50,
+  "totalEntries": 8,
+  "totalPlannedMins": 240,
+  "totalRealityMins": 210,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > highestFailureHour 1`] = `9`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > hourlyProductivity 1`] = `
+Map {
+  9 => 30,
+  10 => 30,
+  11 => 45,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > interruptionStats 1`] = `
+{
+  "count": 5,
+  "totalMins": 105,
+}
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > linkEntriesToBlocks 1`] = `
+[
+  {
+    "category": "deep-work",
+    "dateKey": "2025-01-16",
+    "description": "Deep Work",
+    "endTimestamp": 1737019800000,
+    "id": "chaotic-r-1",
+    "linkedPlanBlockId": "chaotic-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1737018000000,
+  },
+  {
+    "category": "notifications",
+    "dateKey": "2025-01-16",
+    "description": "Notifications",
+    "endTimestamp": 1737020700000,
+    "id": "chaotic-r-2",
+    "linkedPlanBlockId": undefined,
+    "planned": false,
+    "source": "manual",
+    "startTimestamp": 1737019800000,
+  },
+  {
+    "category": "social",
+    "dateKey": "2025-01-16",
+    "description": "Social",
+    "endTimestamp": 1737022500000,
+    "id": "chaotic-r-3",
+    "linkedPlanBlockId": undefined,
+    "planned": false,
+    "source": "manual",
+    "startTimestamp": 1737020700000,
+  },
+  {
+    "category": "deep-work",
+    "dateKey": "2025-01-16",
+    "description": "Deep Work",
+    "endTimestamp": 1737024300000,
+    "id": "chaotic-r-4",
+    "linkedPlanBlockId": "chaotic-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1737022500000,
+  },
+  {
+    "category": "notifications",
+    "dateKey": "2025-01-16",
+    "description": "Notifications",
+    "endTimestamp": 1737025200000,
+    "id": "chaotic-r-5",
+    "linkedPlanBlockId": undefined,
+    "planned": false,
+    "source": "manual",
+    "startTimestamp": 1737024300000,
+  },
+  {
+    "category": "emails",
+    "dateKey": "2025-01-16",
+    "description": "Emails",
+    "endTimestamp": 1737027900000,
+    "id": "chaotic-r-6",
+    "linkedPlanBlockId": "chaotic-pb-2",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1737025200000,
+  },
+  {
+    "category": "social",
+    "dateKey": "2025-01-16",
+    "description": "Social",
+    "endTimestamp": 1737029700000,
+    "id": "chaotic-r-7",
+    "linkedPlanBlockId": undefined,
+    "planned": false,
+    "source": "manual",
+    "startTimestamp": 1737027900000,
+  },
+  {
+    "category": "notifications",
+    "dateKey": "2025-01-16",
+    "description": "Notifications",
+    "endTimestamp": 1737030600000,
+    "id": "chaotic-r-8",
+    "linkedPlanBlockId": undefined,
+    "planned": false,
+    "source": "manual",
+    "startTimestamp": 1737029700000,
+  },
+]
+`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > longestFocusRun 1`] = `45`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > planAdherence 1`] = `66.66666666666666`;
+
+exports[`CHAOTIC_DAY > CHAOTIC_DAY > unaccountedMins 1`] = `750`;
+
+exports[`DST_DAY > DST_DAY > aggregateHourlyHistory (single-day history) 1`] = `
+Map {
+  1 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 1,
+  },
+  2 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 2,
+  },
+  3 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 3,
+  },
+}
+`;
+
+exports[`DST_DAY > DST_DAY > avgRecoveryMins 1`] = `null`;
+
+exports[`DST_DAY > DST_DAY > bestFocusHour 1`] = `1`;
+
+exports[`DST_DAY > DST_DAY > blockExecution (first plan block) 1`] = `150`;
+
+exports[`DST_DAY > DST_DAY > buildDailySummary 1`] = `
+{
+  "avgBlockExecution": 150,
+  "bestFocusHour": 1,
+  "contextSwitches": 1,
+  "dateKey": "2025-03-30",
+  "highestFailureHour": 1,
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 180,
+  "planFidelity": 100,
+  "totalPlannedMins": 120,
+  "totalRealityMins": 180,
+  "unaccountedMins": 1080,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > buildNightData + generateVerdict 1`] = `
+{
+  "avgBlockExecution": 150,
+  "biggestTimeSink": "N/A",
+  "distractionCost": 0,
+  "longestFocusRun": 180,
+  "mostProductiveHour": "1:00 AM",
+  "planAdherence": 100,
+  "plannedPercent": 100,
+  "topCategory": "deep-work",
+  "totalPlannedMins": 120,
+  "totalRealityMins": 180,
+  "unplannedMins": 0,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > buildNightData + generateVerdict 2`] = `
+{
+  "distractionLine": "Zero distraction cost — clean day.",
+  "plannedLine": "Strong focus run: Your longest focus run was 180 mins.",
+  "productiveHourLine": "Protect this time slot tomorrow.",
+  "timeSinkLine": "",
+}
+`;
+
+exports[`DST_DAY > DST_DAY > computeBlockExecutionMap 1`] = `
+Map {
+  "dst-pb-1" => 150,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > computeDayMetrics 1`] = `
+{
+  "contextSwitches": 1,
+  "dateKey": "2025-03-30",
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 180,
+  "planFidelity": 100,
+  "unaccountedMins": 1080,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > contextSwitches 1`] = `1`;
+
+exports[`DST_DAY > DST_DAY > detectPatterns (3-day repeated history) 1`] = `
+[
+  {
+    "evidenceLine": "After deep-work, you went to deep-work 3 times on 3 of 3 days.",
+    "severity": "low",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 1,
+      "expectedCount": 3,
+      "fromCategory": "deep-work",
+      "toCategory": "deep-work",
+    },
+  },
+  {
+    "evidenceLine": "After deep-work, you went to admin 3 times on 3 of 3 days.",
+    "severity": "low",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 1,
+      "expectedCount": 3,
+      "fromCategory": "deep-work",
+      "toCategory": "admin",
+    },
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > estimateRatios 1`] = `
+Map {
+  "deep-work" => 1.5,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > generateFlowChains 1`] = `
+[
+  {
+    "entries": [
+      {
+        "category": "deep-work",
+        "dateKey": "2025-03-30",
+        "description": "Early work",
+        "endTimestamp": 1743300000000,
+        "id": "dst-r-1",
+        "linkedPlanBlockId": "dst-pb-1",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1743296400000,
+      },
+      {
+        "category": "deep-work",
+        "dateKey": "2025-03-30",
+        "description": "Across the DST gap",
+        "endTimestamp": 1743303600000,
+        "id": "dst-r-2",
+        "linkedPlanBlockId": "dst-pb-1",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1743300000000,
+      },
+      {
+        "category": "admin",
+        "dateKey": "2025-03-30",
+        "description": "After the gap",
+        "endTimestamp": 1743307200000,
+        "id": "dst-r-3",
+        "linkedPlanBlockId": "dst-pb-1",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1743303600000,
+      },
+    ],
+    "length": 3,
+    "totalMins": 180,
+    "type": "flow-state",
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > generateGanttData 1`] = `
+[
+  {
+    "durationMins": 60,
+    "label": "Early work",
+    "planned": true,
+    "startMins": -420,
+    "type": "planned",
+  },
+  {
+    "durationMins": 60,
+    "label": "Across the DST gap",
+    "planned": true,
+    "startMins": -360,
+    "type": "planned",
+  },
+  {
+    "durationMins": 60,
+    "label": "After the gap",
+    "planned": true,
+    "startMins": -300,
+    "type": "planned",
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > generateWaterfallData 1`] = `
+[
+  {
+    "kind": "start",
+    "value": 120,
+  },
+  {
+    "kind": "end",
+    "value": 180,
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > getCategoryBreakdown 1`] = `
+[
+  {
+    "category": "deep-work",
+    "entryCount": 2,
+    "plannedMins": 120,
+    "totalMins": 120,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "admin",
+    "entryCount": 1,
+    "plannedMins": 60,
+    "totalMins": 60,
+    "unplannedMins": 0,
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > getDayStats 1`] = `
+{
+  "completedCount": 0,
+  "plannedPercent": 100,
+  "totalEntries": 3,
+  "totalPlannedMins": 120,
+  "totalRealityMins": 180,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > highestFailureHour 1`] = `1`;
+
+exports[`DST_DAY > DST_DAY > hourlyProductivity 1`] = `
+Map {
+  1 => 60,
+  2 => 60,
+  3 => 60,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > interruptionStats 1`] = `
+{
+  "count": 0,
+  "totalMins": 0,
+}
+`;
+
+exports[`DST_DAY > DST_DAY > linkEntriesToBlocks 1`] = `
+[
+  {
+    "category": "deep-work",
+    "dateKey": "2025-03-30",
+    "description": "Early work",
+    "endTimestamp": 1743300000000,
+    "id": "dst-r-1",
+    "linkedPlanBlockId": "dst-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1743296400000,
+  },
+  {
+    "category": "deep-work",
+    "dateKey": "2025-03-30",
+    "description": "Across the DST gap",
+    "endTimestamp": 1743303600000,
+    "id": "dst-r-2",
+    "linkedPlanBlockId": "dst-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1743300000000,
+  },
+  {
+    "category": "admin",
+    "dateKey": "2025-03-30",
+    "description": "After the gap",
+    "endTimestamp": 1743307200000,
+    "id": "dst-r-3",
+    "linkedPlanBlockId": "dst-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1743303600000,
+  },
+]
+`;
+
+exports[`DST_DAY > DST_DAY > longestFocusRun 1`] = `180`;
+
+exports[`DST_DAY > DST_DAY > planAdherence 1`] = `100`;
+
+exports[`DST_DAY > DST_DAY > unaccountedMins 1`] = `1080`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > aggregateHourlyHistory (single-day history) 1`] = `Map {}`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > avgRecoveryMins 1`] = `null`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > bestFocusHour 1`] = `null`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > blockExecution (first plan block) 1`] = `0`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > buildDailySummary 1`] = `
+{
+  "avgBlockExecution": 0,
+  "bestFocusHour": null,
+  "contextSwitches": 0,
+  "dateKey": "2025-01-17",
+  "highestFailureHour": null,
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 0,
+  "planFidelity": 0,
+  "totalPlannedMins": 210,
+  "totalRealityMins": 0,
+  "unaccountedMins": 960,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > buildNightData + generateVerdict 1`] = `
+{
+  "avgBlockExecution": 0,
+  "biggestTimeSink": "N/A",
+  "distractionCost": 0,
+  "longestFocusRun": 0,
+  "mostProductiveHour": "N/A",
+  "planAdherence": 0,
+  "plannedPercent": 0,
+  "topCategory": "N/A",
+  "totalPlannedMins": 210,
+  "totalRealityMins": 0,
+  "unplannedMins": 0,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > buildNightData + generateVerdict 2`] = `
+{
+  "distractionLine": "Zero distraction cost — clean day.",
+  "plannedLine": "You logged data today: You logged data today.",
+  "productiveHourLine": "Keep the habit going.",
+  "timeSinkLine": "",
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > computeBlockExecutionMap 1`] = `
+Map {
+  "empty-pb-1" => 0,
+  "empty-pb-2" => 0,
+  "empty-pb-3" => 0,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > computeDayMetrics 1`] = `
+{
+  "contextSwitches": 0,
+  "dateKey": "",
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 0,
+  "planFidelity": 0,
+  "unaccountedMins": 960,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > contextSwitches 1`] = `0`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > detectPatterns (3-day repeated history) 1`] = `[]`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > estimateRatios 1`] = `
+Map {
+  "exercise" => 0,
+  "deep-work" => 0,
+  "planning" => 0,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > generateFlowChains 1`] = `[]`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > generateGanttData 1`] = `[]`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > generateWaterfallData 1`] = `
+[
+  {
+    "kind": "start",
+    "value": 210,
+  },
+  {
+    "kind": "end",
+    "value": 0,
+  },
+]
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > getCategoryBreakdown 1`] = `[]`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > getDayStats 1`] = `
+{
+  "completedCount": 0,
+  "plannedPercent": 0,
+  "totalEntries": 0,
+  "totalPlannedMins": 210,
+  "totalRealityMins": 0,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > highestFailureHour 1`] = `null`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > hourlyProductivity 1`] = `Map {}`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > interruptionStats 1`] = `
+{
+  "count": 0,
+  "totalMins": 0,
+}
+`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > linkEntriesToBlocks 1`] = `[]`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > longestFocusRun 1`] = `0`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > planAdherence 1`] = `0`;
+
+exports[`EMPTY_DAY > EMPTY_DAY > unaccountedMins 1`] = `960`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > aggregateHourlyHistory (single-day history) 1`] = `
+Map {
+  23 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 30,
+    "dayCount": 1,
+    "hour": 23,
+  },
+  0 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 30,
+    "dayCount": 1,
+    "hour": 0,
+  },
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > avgRecoveryMins 1`] = `null`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > bestFocusHour 1`] = `23`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > blockExecution (first plan block) 1`] = `33.33333333333333`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > buildDailySummary 1`] = `
+{
+  "avgBlockExecution": 33.33333333333333,
+  "bestFocusHour": 23,
+  "contextSwitches": 0,
+  "dateKey": "2025-01-18",
+  "highestFailureHour": 23,
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 60,
+  "planFidelity": 100,
+  "totalPlannedMins": 180,
+  "totalRealityMins": 60,
+  "unaccountedMins": 240,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > buildNightData + generateVerdict 1`] = `
+{
+  "avgBlockExecution": 33.33333333333333,
+  "biggestTimeSink": "N/A",
+  "distractionCost": 0,
+  "longestFocusRun": 60,
+  "mostProductiveHour": "11:00 PM",
+  "planAdherence": 0,
+  "plannedPercent": 100,
+  "topCategory": "deep-work",
+  "totalPlannedMins": 180,
+  "totalRealityMins": 60,
+  "unplannedMins": 0,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > buildNightData + generateVerdict 2`] = `
+{
+  "distractionLine": "Zero distraction cost — clean day.",
+  "plannedLine": "You drifted from your plan: Only 0% of blocks started within 15 minutes of their scheduled time.",
+  "productiveHourLine": "Keep the habit going — log again tomorrow.",
+  "timeSinkLine": "You showed up today: You logged 60 mins of activity.",
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > computeBlockExecutionMap 1`] = `
+Map {
+  "midnight-pb-1" => 33.33333333333333,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > computeDayMetrics 1`] = `
+{
+  "contextSwitches": 0,
+  "dateKey": "2025-01-18",
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 60,
+  "planFidelity": 100,
+  "unaccountedMins": 240,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > contextSwitches 1`] = `0`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > detectPatterns (3-day repeated history) 1`] = `[]`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > estimateRatios 1`] = `
+Map {
+  "deep-work" => 0.3333333333333333,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > generateFlowChains 1`] = `[]`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > generateGanttData 1`] = `
+[
+  {
+    "durationMins": 60,
+    "label": "Late session",
+    "planned": true,
+    "startMins": 930,
+    "type": "planned",
+  },
+]
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > generateWaterfallData 1`] = `
+[
+  {
+    "kind": "start",
+    "value": 180,
+  },
+  {
+    "kind": "end",
+    "value": 60,
+  },
+]
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > getCategoryBreakdown 1`] = `
+[
+  {
+    "category": "deep-work",
+    "entryCount": 1,
+    "plannedMins": 60,
+    "totalMins": 60,
+    "unplannedMins": 0,
+  },
+]
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > getDayStats 1`] = `
+{
+  "completedCount": 0,
+  "plannedPercent": 100,
+  "totalEntries": 1,
+  "totalPlannedMins": 180,
+  "totalRealityMins": 60,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > highestFailureHour 1`] = `23`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > hourlyProductivity 1`] = `
+Map {
+  23 => 30,
+  0 => 30,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > interruptionStats 1`] = `
+{
+  "count": 0,
+  "totalMins": 0,
+}
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > linkEntriesToBlocks 1`] = `
+[
+  {
+    "category": "deep-work",
+    "dateKey": "2025-01-18",
+    "description": "Late session",
+    "endTimestamp": 1737246600000,
+    "id": "midnight-r-1",
+    "linkedPlanBlockId": "midnight-pb-1",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1737243000000,
+  },
+]
+`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > longestFocusRun 1`] = `60`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > planAdherence 1`] = `0`;
+
+exports[`MIDNIGHT_CROSSING_DAY > MIDNIGHT_CROSSING_DAY > unaccountedMins 1`] = `240`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > aggregateHourlyHistory (single-day history) 1`] = `
+Map {
+  8 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 8,
+  },
+  9 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 9,
+  },
+  10 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 10,
+  },
+  11 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 11,
+  },
+  12 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 60,
+    "dayCount": 1,
+    "hour": 12,
+  },
+  13 => {
+    "avgInterruptionCount": 0,
+    "avgInterruptionMins": 0,
+    "avgPlannedMins": 30,
+    "dayCount": 1,
+    "hour": 13,
+  },
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > avgRecoveryMins 1`] = `null`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > bestFocusHour 1`] = `8`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > blockExecution (first plan block) 1`] = `100`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > buildDailySummary 1`] = `
+{
+  "avgBlockExecution": 100,
+  "bestFocusHour": 8,
+  "contextSwitches": 4,
+  "dateKey": "2025-01-15",
+  "highestFailureHour": 8,
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 330,
+  "planFidelity": 100,
+  "totalPlannedMins": 330,
+  "totalRealityMins": 330,
+  "unaccountedMins": 630,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > buildNightData + generateVerdict 1`] = `
+{
+  "avgBlockExecution": 100,
+  "biggestTimeSink": "N/A",
+  "distractionCost": 0,
+  "longestFocusRun": 330,
+  "mostProductiveHour": "8:00 AM",
+  "planAdherence": 100,
+  "plannedPercent": 100,
+  "topCategory": "deep-work",
+  "totalPlannedMins": 330,
+  "totalRealityMins": 330,
+  "unplannedMins": 0,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > buildNightData + generateVerdict 2`] = `
+{
+  "distractionLine": "Zero distraction cost — clean day.",
+  "plannedLine": "Strong focus run: Your longest focus run was 330 mins.",
+  "productiveHourLine": "Protect this time slot tomorrow.",
+  "timeSinkLine": "",
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > computeBlockExecutionMap 1`] = `
+Map {
+  "perfect-pb-exercise" => 100,
+  "perfect-pb-deep-work" => 100,
+  "perfect-pb-lunch" => 100,
+  "perfect-pb-emails" => 100,
+  "perfect-pb-admin" => 100,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > computeDayMetrics 1`] = `
+{
+  "contextSwitches": 4,
+  "dateKey": "2025-01-15",
+  "interruptionCost": 0,
+  "interruptionCount": 0,
+  "longestFocusRun": 330,
+  "planFidelity": 100,
+  "unaccountedMins": 630,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > contextSwitches 1`] = `4`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > detectPatterns (3-day repeated history) 1`] = `
+[
+  {
+    "evidenceLine": "After exercise, you went to deep-work 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 4,
+      "expectedCount": 0.75,
+      "fromCategory": "exercise",
+      "toCategory": "deep-work",
+    },
+  },
+  {
+    "evidenceLine": "After deep-work, you went to lunch 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 4,
+      "expectedCount": 0.75,
+      "fromCategory": "deep-work",
+      "toCategory": "lunch",
+    },
+  },
+  {
+    "evidenceLine": "After lunch, you went to emails 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 4,
+      "expectedCount": 0.75,
+      "fromCategory": "lunch",
+      "toCategory": "emails",
+    },
+  },
+  {
+    "evidenceLine": "After emails, you went to admin 3 times on 3 of 3 days.",
+    "severity": "high",
+    "transition": {
+      "count": 3,
+      "dayCount": 3,
+      "excessRatio": 4,
+      "expectedCount": 0.75,
+      "fromCategory": "emails",
+      "toCategory": "admin",
+    },
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > estimateRatios 1`] = `
+Map {
+  "exercise" => 1,
+  "deep-work" => 1,
+  "lunch" => 1,
+  "emails" => 1,
+  "admin" => 1,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > generateFlowChains 1`] = `
+[
+  {
+    "entries": [
+      {
+        "category": "exercise",
+        "dateKey": "2025-01-15",
+        "description": "Exercise",
+        "endTimestamp": 1736929800000,
+        "id": "perfect-r-exercise",
+        "linkedPlanBlockId": "perfect-pb-exercise",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1736928000000,
+      },
+      {
+        "category": "deep-work",
+        "dateKey": "2025-01-15",
+        "description": "Deep Work",
+        "endTimestamp": 1736938800000,
+        "id": "perfect-r-deep-work",
+        "linkedPlanBlockId": "perfect-pb-deep-work",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1736929800000,
+      },
+      {
+        "category": "lunch",
+        "dateKey": "2025-01-15",
+        "description": "Lunch",
+        "endTimestamp": 1736940600000,
+        "id": "perfect-r-lunch",
+        "linkedPlanBlockId": "perfect-pb-lunch",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1736938800000,
+      },
+      {
+        "category": "emails",
+        "dateKey": "2025-01-15",
+        "description": "Emails",
+        "endTimestamp": 1736944200000,
+        "id": "perfect-r-emails",
+        "linkedPlanBlockId": "perfect-pb-emails",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1736940600000,
+      },
+      {
+        "category": "admin",
+        "dateKey": "2025-01-15",
+        "description": "Admin",
+        "endTimestamp": 1736947800000,
+        "id": "perfect-r-admin",
+        "linkedPlanBlockId": "perfect-pb-admin",
+        "planned": true,
+        "source": "manual",
+        "startTimestamp": 1736944200000,
+      },
+    ],
+    "length": 5,
+    "totalMins": 330,
+    "type": "flow-state",
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > generateGanttData 1`] = `
+[
+  {
+    "durationMins": 30,
+    "label": "Exercise",
+    "planned": true,
+    "startMins": 0,
+    "type": "planned",
+  },
+  {
+    "durationMins": 150,
+    "label": "Deep Work",
+    "planned": true,
+    "startMins": 30,
+    "type": "planned",
+  },
+  {
+    "durationMins": 30,
+    "label": "Lunch",
+    "planned": true,
+    "startMins": 180,
+    "type": "planned",
+  },
+  {
+    "durationMins": 60,
+    "label": "Emails",
+    "planned": true,
+    "startMins": 210,
+    "type": "planned",
+  },
+  {
+    "durationMins": 60,
+    "label": "Admin",
+    "planned": true,
+    "startMins": 270,
+    "type": "planned",
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > generateWaterfallData 1`] = `
+[
+  {
+    "kind": "start",
+    "value": 330,
+  },
+  {
+    "kind": "end",
+    "value": 330,
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > getCategoryBreakdown 1`] = `
+[
+  {
+    "category": "deep-work",
+    "entryCount": 1,
+    "plannedMins": 150,
+    "totalMins": 150,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "emails",
+    "entryCount": 1,
+    "plannedMins": 60,
+    "totalMins": 60,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "admin",
+    "entryCount": 1,
+    "plannedMins": 60,
+    "totalMins": 60,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "exercise",
+    "entryCount": 1,
+    "plannedMins": 30,
+    "totalMins": 30,
+    "unplannedMins": 0,
+  },
+  {
+    "category": "lunch",
+    "entryCount": 1,
+    "plannedMins": 30,
+    "totalMins": 30,
+    "unplannedMins": 0,
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > getDayStats 1`] = `
+{
+  "completedCount": 0,
+  "plannedPercent": 100,
+  "totalEntries": 5,
+  "totalPlannedMins": 330,
+  "totalRealityMins": 330,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > highestFailureHour 1`] = `8`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > hourlyProductivity 1`] = `
+Map {
+  8 => 60,
+  9 => 60,
+  10 => 60,
+  11 => 60,
+  12 => 60,
+  13 => 30,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > interruptionStats 1`] = `
+{
+  "count": 0,
+  "totalMins": 0,
+}
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > linkEntriesToBlocks 1`] = `
+[
+  {
+    "category": "exercise",
+    "dateKey": "2025-01-15",
+    "description": "Exercise",
+    "endTimestamp": 1736929800000,
+    "id": "perfect-r-exercise",
+    "linkedPlanBlockId": "perfect-pb-exercise",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1736928000000,
+  },
+  {
+    "category": "deep-work",
+    "dateKey": "2025-01-15",
+    "description": "Deep Work",
+    "endTimestamp": 1736938800000,
+    "id": "perfect-r-deep-work",
+    "linkedPlanBlockId": "perfect-pb-deep-work",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1736929800000,
+  },
+  {
+    "category": "lunch",
+    "dateKey": "2025-01-15",
+    "description": "Lunch",
+    "endTimestamp": 1736940600000,
+    "id": "perfect-r-lunch",
+    "linkedPlanBlockId": "perfect-pb-lunch",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1736938800000,
+  },
+  {
+    "category": "emails",
+    "dateKey": "2025-01-15",
+    "description": "Emails",
+    "endTimestamp": 1736944200000,
+    "id": "perfect-r-emails",
+    "linkedPlanBlockId": "perfect-pb-emails",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1736940600000,
+  },
+  {
+    "category": "admin",
+    "dateKey": "2025-01-15",
+    "description": "Admin",
+    "endTimestamp": 1736947800000,
+    "id": "perfect-r-admin",
+    "linkedPlanBlockId": "perfect-pb-admin",
+    "planned": true,
+    "source": "manual",
+    "startTimestamp": 1736944200000,
+  },
+]
+`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > longestFocusRun 1`] = `330`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > planAdherence 1`] = `100`;
+
+exports[`PERFECT_DAY > PERFECT_DAY > unaccountedMins 1`] = `630`;

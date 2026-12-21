@@ -23,6 +23,30 @@
 }
 
 main {
-  padding-bottom: var(--safe-bottom);
-  height: var(--tg-viewport-height);
+  padding-bottom: max(48px, var(--safe-bottom));
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chart-container {
+  max-height: 60vh;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg,
+  svg * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

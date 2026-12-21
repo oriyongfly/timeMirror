@@ -22,6 +22,17 @@ export interface ImportResult {
 
 const CURRENT_SCHEMA_VERSION = 3;
 
+// ----- Import hardening ceilings -----
+
+/** Maximum raw JSON input length, in UTF-16 code units (string.length). */
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+/** Maximum total persisted entity count across plan + reality + summaries + experiments. */
+export const MAX_IMPORT_ENTITIES = 50_000;
+
+/** Exactly the top-level keys an export envelope may carry. */
+const EXPECTED_ENVELOPE_KEYS = ['schemaVersion', 'exportedAt', 'data'] as const;
+
 export function exportData(state: AppState): string {
   const envelope: ExportEnvelope = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -57,10 +68,28 @@ function isEnvelopeShape(value: unknown): value is ExportEnvelope {
   );
 }
 
+function totalEntityCount(data: Partial<AppState>): number {
+  const len = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+  return (
+    len(data.plan) +
+    len(data.reality) +
+    len(data.summaries) +
+    len(data.experiments)
+  );
+}
+
 export function importData(
   json: string,
   currentSchemaVersion: number
 ): ImportResult {
+  // Gate 1: raw input length ceiling — checked before any parse cost is paid.
+  if (json.length > MAX_IMPORT_BYTES) {
+    return {
+      valid: false,
+      error: `File is too large to import (${json.length} chars, limit ${MAX_IMPORT_BYTES}).`,
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -74,6 +103,29 @@ export function importData(
       error: 'File does not look like a Time Mirror backup.',
     };
   }
+
+  // Gate 2: exact top-level key set — any unexpected key rejects, naming it.
+  const actualKeys = Object.keys(parsed);
+  for (const key of actualKeys) {
+    if (!(EXPECTED_ENVELOPE_KEYS as readonly string[]).includes(key)) {
+      return {
+        valid: false,
+        error: `Backup contains an unexpected top-level key: "${key}".`,
+      };
+    }
+  }
+
+  // Gate 3: total persisted entity count ceiling.
+  const dataForCount = parsed.data as Partial<AppState>;
+  const entityCount = totalEntityCount(dataForCount);
+  if (entityCount > MAX_IMPORT_ENTITIES) {
+    return {
+      valid: false,
+      error: `Backup contains too many entries (${entityCount}, limit ${MAX_IMPORT_ENTITIES}).`,
+    };
+  }
+
+  // ----- Existing logic unchanged below this line -----
 
   if (parsed.schemaVersion > currentSchemaVersion) {
     return {
@@ -98,6 +150,23 @@ export function importData(
     }
   }
 
+  const activeExperiment =
+    typeof data.activeExperiment === 'object' &&
+    data.activeExperiment !== null &&
+    typeof (data.activeExperiment as { startedAt?: unknown }).startedAt === 'number'
+      ? (data.activeExperiment as AppState['activeExperiment'])
+      : null;
+
+  const experiments = Array.isArray(data.experiments) ? data.experiments : [];
+
+  const selectedDateKey: string =
+    typeof data.selectedDateKey === 'string'
+      ? data.selectedDateKey
+      : new Date().toISOString().slice(0, 10);
+
+  const editOverride: boolean =
+    typeof data.editOverride === 'boolean' ? data.editOverride : false;
+
   const state: AppState = {
     plan: data.plan as PlanBlock[],
     reality,
@@ -116,6 +185,10 @@ export function importData(
     currentView:
       typeof data.currentView === 'string' ? data.currentView : 'morning',
     activeTimer: null,
+    activeExperiment,
+    experiments,
+    selectedDateKey,
+    editOverride,
   };
 
   return {

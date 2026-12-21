@@ -1,11 +1,10 @@
 ﻿import type { AppState, RealityEntry } from '../domain/types';
 import type { Store } from '../state/store';
-import {
-  formatTimestamp,
-  computeDurationMins,
-} from '../domain/time';
+import { formatTimestamp, computeDurationMins } from '../domain/time';
+import { isPastKey } from '../domain/dates';
 import { showToast } from '../ui/toast';
 import { TelegramBridge } from '../telegram/index';
+import { t } from '../i18n';
 
 const VALID_CATEGORIES = [
   'deep-work', 'emails', 'meetings', 'admin', 'planning',
@@ -16,7 +15,6 @@ const VALID_CATEGORIES = [
 const DURATION_CHIPS = [5, 10, 15, 30, 60] as const;
 
 let timerInterval: ReturnType<typeof setInterval> | null = null;
-
 let pendingUndo: { entry: RealityEntry; index: number } | null = null;
 
 function clearTimerInterval(): void {
@@ -26,16 +24,12 @@ function clearTimerInterval(): void {
   }
 }
 
-function todayDateKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function timeInputToTimestamp(timeValue: string): number {
+function timeInputToTimestamp(dateKey: string, timeValue: string): number {
   const [hh, mm] = timeValue.split(':').map(Number);
   if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
     throw new Error(`Invalid time: "${timeValue}"`);
   }
-  const [y, mo, d] = todayDateKey().split('-').map(Number);
+  const [y, mo, d] = dateKey.split('-').map(Number);
   return Date.UTC(y, mo - 1, d, hh, mm, 0);
 }
 
@@ -88,19 +82,28 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
 
   clearTimerInterval();
 
-  // ----- Timer section (at top) -----
+  const selected = state.selectedDateKey;
+  const readOnly = isPastKey(selected) && !state.editOverride;
+  const reality = state.reality.filter((e) => e.dateKey === selected);
+
+  // ----- Timer section -----
   const timerSection = document.createElement('section');
   timerSection.className = 'timer-section';
   timerSection.dataset.role = 'timer-section';
 
-  if (state.activeTimer === null) {
+  if (readOnly) {
+    const gate = document.createElement('p');
+    gate.className = 'gate-hint';
+    gate.textContent = t('admin.gateHint');
+    timerSection.appendChild(gate);
+  } else if (state.activeTimer === null) {
     const timerTitle = document.createElement('h2');
-    timerTitle.textContent = 'Timer';
+    timerTitle.textContent = t('capture.timer.heading');
     timerSection.appendChild(timerTitle);
 
     const timerDesc = document.createElement('input');
     timerDesc.type = 'text';
-    timerDesc.placeholder = 'Activity name';
+    timerDesc.placeholder = t('capture.timer.placeholder');
     timerDesc.dataset.role = 'timer-desc';
     timerSection.appendChild(timerDesc);
 
@@ -126,24 +129,28 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
 
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
-    startBtn.textContent = 'Start';
+    startBtn.textContent = t('capture.timer.start');
     startBtn.dataset.role = 'timer-start';
     timerSection.appendChild(startBtn);
   } else {
     const timerTitle = document.createElement('h2');
-    timerTitle.textContent = 'Timer running';
+    timerTitle.textContent = t('capture.timer.runningHeading');
     timerSection.appendChild(timerTitle);
 
     const runningDesc = document.createElement('p');
     runningDesc.className = 'timer-running-desc';
-    runningDesc.textContent = state.activeTimer.description || '(no description)';
+    runningDesc.textContent =
+      state.activeTimer.description || t('capture.timer.noDescription');
     timerSection.appendChild(runningDesc);
 
     const runningMeta = document.createElement('p');
     runningMeta.className = 'timer-running-meta';
-    runningMeta.textContent = `Category: ${state.activeTimer.category} · ${
-      state.activeTimer.planned ? 'Planned' : 'Unplanned'
-    }`;
+    runningMeta.textContent = t('capture.timer.runningMeta', {
+      category: state.activeTimer.category,
+      type: state.activeTimer.planned
+        ? t('common.planned')
+        : t('common.unplanned'),
+    });
     timerSection.appendChild(runningMeta);
 
     const elapsed = document.createElement('p');
@@ -158,7 +165,7 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
 
     const stopBtn = document.createElement('button');
     stopBtn.type = 'button';
-    stopBtn.textContent = 'Stop';
+    stopBtn.textContent = t('capture.timer.stop');
     stopBtn.dataset.role = 'timer-stop';
     timerSection.appendChild(stopBtn);
   }
@@ -166,21 +173,27 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   container.appendChild(timerSection);
 
   // ----- Form -----
-  const form = document.createElement('form');
+  const form = document.createElement('div');
   form.className = 'capture-form';
   form.dataset.role = 'capture-form';
 
   const formTitle = document.createElement('h2');
-  formTitle.textContent = 'Log activity';
+  formTitle.textContent = t('capture.form.heading');
   form.appendChild(formTitle);
 
   const descField = document.createElement('div');
-  descField.className = 'form-field';
+  descField.className = 'capture-form-field';
+
+  const descLabel = document.createElement('span');
+  descLabel.className = 'capture-label';
+  descLabel.textContent = t('capture.form.descPlaceholder');
+  descField.appendChild(descLabel);
 
   const descInput = document.createElement('input');
   descInput.type = 'text';
-  descInput.placeholder = 'What did you just do?';
+  descInput.placeholder = t('capture.form.descPlaceholder');
   descInput.dataset.role = 'desc';
+  if (readOnly) descInput.disabled = true;
   descField.appendChild(descInput);
 
   const descErr = document.createElement('span');
@@ -191,12 +204,16 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
 
   form.appendChild(descField);
 
+  const timesRow = document.createElement('div');
+  timesRow.className = 'capture-form-times';
+
   const startField = document.createElement('div');
-  startField.className = 'form-field';
+  startField.className = 'capture-form-field';
 
   const startInput = document.createElement('input');
   startInput.type = 'time';
   startInput.dataset.role = 'start';
+  if (readOnly) startInput.disabled = true;
   startField.appendChild(startInput);
 
   const startErr = document.createElement('span');
@@ -205,14 +222,15 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   startErr.hidden = true;
   startField.appendChild(startErr);
 
-  form.appendChild(startField);
+  timesRow.appendChild(startField);
 
   const endField = document.createElement('div');
-  endField.className = 'form-field';
+  endField.className = 'capture-form-field';
 
   const endInput = document.createElement('input');
   endInput.type = 'time';
   endInput.dataset.role = 'end';
+  if (readOnly) endInput.disabled = true;
   endField.appendChild(endInput);
 
   const endErr = document.createElement('span');
@@ -221,7 +239,9 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   endErr.hidden = true;
   endField.appendChild(endErr);
 
-  form.appendChild(endField);
+  timesRow.appendChild(endField);
+
+  form.appendChild(timesRow);
 
   const presetRow = document.createElement('div');
   presetRow.className = 'time-presets';
@@ -230,103 +250,108 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   const nowBtn = document.createElement('button');
   nowBtn.type = 'button';
   nowBtn.className = 'time-preset';
-  nowBtn.textContent = 'Now';
+  nowBtn.textContent = t('capture.preset.now');
   nowBtn.dataset.preset = 'now';
+  if (readOnly) nowBtn.disabled = true;
   presetRow.appendChild(nowBtn);
 
   const fiveAgoBtn = document.createElement('button');
   fiveAgoBtn.type = 'button';
   fiveAgoBtn.className = 'time-preset';
-  fiveAgoBtn.textContent = '5 min ago';
+  fiveAgoBtn.textContent = t('capture.preset.fiveAgo');
   fiveAgoBtn.dataset.preset = 'five-ago';
+  if (readOnly) fiveAgoBtn.disabled = true;
   presetRow.appendChild(fiveAgoBtn);
 
-  const hasReality = state.reality.length > 0;
+  const hasReality = reality.length > 0;
 
   const afterLastBtn = document.createElement('button');
   afterLastBtn.type = 'button';
   afterLastBtn.className = 'time-preset';
-  afterLastBtn.textContent = 'After last entry';
+  afterLastBtn.textContent = t('capture.preset.afterLast');
   afterLastBtn.dataset.preset = 'after-last';
-  afterLastBtn.disabled = !hasReality;
+  afterLastBtn.disabled = !hasReality || readOnly;
   presetRow.appendChild(afterLastBtn);
 
   form.appendChild(presetRow);
 
   const chipsRow = document.createElement('div');
   chipsRow.className = 'duration-chips';
+
+  const durationBadge = document.createElement('span');
+  durationBadge.className = 'capture-duration-badge';
+
   for (const mins of DURATION_CHIPS) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'duration-chip';
     chip.textContent = `+${mins}`;
     chip.dataset.minutes = String(mins);
+    if (readOnly) chip.disabled = true;
     chipsRow.appendChild(chip);
   }
   form.appendChild(chipsRow);
+  form.appendChild(durationBadge);
 
   const typeRow = document.createElement('div');
-  typeRow.className = 'type-toggle';
-  const plannedRadio = document.createElement('input');
-  plannedRadio.type = 'radio';
-  plannedRadio.name = 'entry-type';
-  plannedRadio.value = 'planned';
-  plannedRadio.id = 'capture-type-planned';
-  const unplannedRadio = document.createElement('input');
-  unplannedRadio.type = 'radio';
-  unplannedRadio.name = 'entry-type';
-  unplannedRadio.value = 'unplanned';
-  unplannedRadio.id = 'capture-type-unplanned';
-  unplannedRadio.checked = true;
+  typeRow.className = 'capture-toggle';
+  typeRow.dataset.role = 'entry-type-toggle';
+  const plannedBtn = document.createElement('button');
+  plannedBtn.type = 'button';
+  plannedBtn.className = 'capture-toggle-btn';
+  plannedBtn.textContent = t('common.planned');
+  plannedBtn.dataset.typeValue = 'planned';
+  if (readOnly) plannedBtn.disabled = true;
+  typeRow.appendChild(plannedBtn);
 
-  const plannedLabel = document.createElement('label');
-  plannedLabel.htmlFor = 'capture-type-planned';
-  plannedLabel.textContent = 'Planned';
-  const unplannedLabel = document.createElement('label');
-  unplannedLabel.htmlFor = 'capture-type-unplanned';
-  unplannedLabel.textContent = 'Unplanned';
+  const unplannedBtn = document.createElement('button');
+  unplannedBtn.type = 'button';
+  unplannedBtn.className = 'capture-toggle-btn active';
+  unplannedBtn.textContent = t('common.unplanned');
+  unplannedBtn.dataset.typeValue = 'unplanned';
+  if (readOnly) unplannedBtn.disabled = true;
+  typeRow.appendChild(unplannedBtn);
 
-  typeRow.appendChild(plannedRadio);
-  typeRow.appendChild(plannedLabel);
-  typeRow.appendChild(unplannedRadio);
-  typeRow.appendChild(unplannedLabel);
   form.appendChild(typeRow);
 
   const categoryRow = document.createElement('div');
-  categoryRow.className = 'subcat-chips';
+  categoryRow.className = 'capture-subcats';
   categoryRow.dataset.role = 'category-row';
   for (const category of VALID_CATEGORIES) {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'subcat-chip';
+    chip.className = 'capture-subcat';
     chip.textContent = category;
     chip.dataset.subcat = category;
+    if (readOnly) chip.disabled = true;
     categoryRow.appendChild(chip);
   }
   form.appendChild(categoryRow);
 
   const submit = document.createElement('button');
-  submit.type = 'submit';
-  submit.textContent = 'Log';
+  submit.type = 'button';
+  submit.textContent = t('capture.submit');
   submit.dataset.role = 'submit';
+  submit.className = 'btn-log';
+  if (readOnly) submit.disabled = true;
   form.appendChild(submit);
 
   container.appendChild(form);
 
   // ----- Feed -----
-  const feed = document.createElement('section');
-  feed.className = 'reality-feed';
+  const feed = document.createElement('div');
+  feed.className = 'timeline-feed';
   feed.dataset.role = 'feed';
 
-  if (state.reality.length === 0) {
+  if (reality.length === 0) {
     const empty = document.createElement('p');
-    empty.className = 'empty-state';
-    empty.textContent = 'No entries yet. Start logging your day.';
+    empty.className = 'feed-empty';
+    empty.textContent = t('capture.feed.empty');
     feed.appendChild(empty);
   } else {
-    const groups = groupByHour(state.reality);
+    const groups = groupByHour(state);
     for (const group of groups) {
-      feed.appendChild(renderFeedGroup(group));
+      feed.appendChild(renderFeedGroup(group, readOnly));
     }
   }
 
@@ -339,9 +364,13 @@ interface HourGroup {
   totalMins: number;
 }
 
-function groupByHour(reality: RealityEntry[]): HourGroup[] {
-  const indexed = reality.map((entry, index) => ({ entry, index }));
+function groupByHour(state: AppState): HourGroup[] {
   const buckets = new Map<number, HourGroup>();
+
+  // Use global index so dispatch actions target the right item.
+  const indexed = state.reality
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.dateKey === state.selectedDateKey);
 
   for (const item of indexed) {
     const hour = new Date(item.entry.startTimestamp).getUTCHours();
@@ -362,7 +391,7 @@ function groupByHour(reality: RealityEntry[]): HourGroup[] {
   return groups;
 }
 
-function renderFeedGroup(group: HourGroup): HTMLElement {
+function renderFeedGroup(group: HourGroup, readOnly: boolean): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'feed-group';
 
@@ -372,56 +401,88 @@ function renderFeedGroup(group: HourGroup): HTMLElement {
   wrap.appendChild(header);
 
   for (const { entry, index } of group.entries) {
-    wrap.appendChild(renderFeedCard(entry, index));
+    wrap.appendChild(renderFeedCard(entry, index, readOnly));
   }
 
   const footer = document.createElement('p');
   footer.className = 'feed-group-footer';
-  footer.textContent = `${group.totalMins}m total`;
+  footer.textContent = t('capture.feed.groupTotal', { mins: group.totalMins });
   wrap.appendChild(footer);
 
   return wrap;
 }
 
-function renderFeedCard(entry: RealityEntry, index: number): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'feed-card';
+function renderFeedCard(entry: RealityEntry, index: number, readOnly: boolean): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'feed-item';
+
+  const line = document.createElement('div');
+  line.className = 'feed-line';
+  const dot = document.createElement('div');
+  dot.className = 'feed-dot';
+  const connector = document.createElement('div');
+  connector.className = 'feed-connector';
+  line.appendChild(dot);
+  line.appendChild(connector);
+  item.appendChild(line);
+
+  const content = document.createElement('div');
+  content.className = 'feed-content';
+
+  const timeEl = document.createElement('div');
+  timeEl.className = 'feed-time';
+  timeEl.textContent = formatTimestamp(entry.startTimestamp, '12h');
+  content.appendChild(timeEl);
 
   const text = document.createElement('p');
   text.className = 'feed-text';
   text.textContent = entry.description;
-  card.appendChild(text);
+  content.appendChild(text);
 
-  const meta = document.createElement('p');
+  const meta = document.createElement('div');
   meta.className = 'feed-meta';
-  meta.textContent =
-    `${formatTimestamp(entry.startTimestamp, '12h')} – ` +
-    `${formatTimestamp(entry.endTimestamp, '12h')} · ` +
-    `${computeDurationMins(entry.startTimestamp, entry.endTimestamp)}m · ` +
-    `${entry.category}`;
-  card.appendChild(meta);
+  meta.textContent = t('capture.feed.cardMeta', {
+    start: formatTimestamp(entry.startTimestamp, '12h'),
+    end: formatTimestamp(entry.endTimestamp, '12h'),
+    mins: computeDurationMins(entry.startTimestamp, entry.endTimestamp),
+    category: entry.category,
+  });
+  content.appendChild(meta);
 
-  const actions = document.createElement('div');
-  actions.className = 'feed-actions';
+  const plannedBadge = document.createElement('span');
+  plannedBadge.className = entry.planned
+    ? 'feed-planned-badge planned'
+    : 'feed-planned-badge unplanned';
+  plannedBadge.textContent = entry.planned
+    ? t('common.planned')
+    : t('common.unplanned');
+  content.appendChild(plannedBadge);
 
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.className = 'feed-edit';
-  edit.textContent = 'Edit';
-  edit.dataset.role = 'edit';
-  edit.dataset.index = String(index);
-  actions.appendChild(edit);
+  if (!readOnly) {
+    const actions = document.createElement('div');
+    actions.className = 'feed-actions';
 
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.className = 'feed-delete';
-  del.textContent = 'Delete';
-  del.dataset.role = 'delete';
-  del.dataset.index = String(index);
-  actions.appendChild(del);
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'feed-edit';
+    edit.textContent = t('common.edit');
+    edit.dataset.role = 'edit';
+    edit.dataset.index = String(index);
+    actions.appendChild(edit);
 
-  card.appendChild(actions);
-  return card;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'feed-delete';
+    del.textContent = t('common.delete');
+    del.dataset.role = 'delete';
+    del.dataset.index = String(index);
+    actions.appendChild(del);
+
+    content.appendChild(actions);
+  }
+
+  item.appendChild(content);
+  return item;
 }
 
 export function bindCaptureEvents(
@@ -429,12 +490,18 @@ export function bindCaptureEvents(
   dispatch: Store['dispatch'],
   getState?: () => AppState
 ): void {
+  // Bindings remain attached even when readOnly — handlers check state.
+
   const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
 
   if (timerSection) {
     timerSection.addEventListener('click', (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
+      if (!getState) return;
+
+      const state = getState();
+      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
       const catChip = target.closest<HTMLElement>('[data-role="timer-category-chip"]');
       if (catChip) {
@@ -447,10 +514,10 @@ export function bindCaptureEvents(
 
       const startBtn = target.closest<HTMLElement>('[data-role="timer-start"]');
       if (startBtn) {
-        if (getState && getState().activeTimer !== null) {
+        if (getState().activeTimer !== null) {
           const err = timerSection.querySelector<HTMLElement>('[data-role="timer-error"]');
           if (err) {
-            err.textContent = 'Stop the current activity first.';
+            err.textContent = t('capture.timer.stopFirst');
             err.hidden = false;
           }
           return;
@@ -473,13 +540,13 @@ export function bindCaptureEvents(
       const stopBtn = target.closest<HTMLElement>('[data-role="timer-stop"]');
       if (stopBtn) {
         dispatch({ type: 'StopTimer', endTimestamp: Date.now() });
-        TelegramBridge.hapticLight(); // <-- added
+        TelegramBridge.hapticLight();
         return;
       }
     });
   }
 
-  const form = container.querySelector<HTMLFormElement>('[data-role="capture-form"]');
+  const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
   const feed = container.querySelector<HTMLElement>('[data-role="feed"]');
 
   function fieldError(role: 'desc' | 'start' | 'end', msg: string | null): void {
@@ -502,13 +569,20 @@ export function bindCaptureEvents(
 
   function setSubmitLabel(label: 'Log' | 'Update'): void {
     const submitBtn = form?.querySelector<HTMLButtonElement>('[data-role="submit"]');
-    if (submitBtn) submitBtn.textContent = label;
+    if (submitBtn) {
+      submitBtn.textContent =
+        label === 'Log' ? t('capture.submit') : t('capture.submitUpdate');
+    }
   }
 
   if (form) {
     form.addEventListener('click', (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
+      if (!getState) return;
+
+      const state = getState();
+      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
       const preset = target.closest<HTMLButtonElement>('[data-preset]');
       if (preset) {
@@ -522,9 +596,10 @@ export function bindCaptureEvents(
           startInput.value = minutesAgoInput(5);
           clearAllFieldErrors();
         } else if (kind === 'after-last') {
-          if (!getState) return;
-          const state = getState();
-          const last = state.reality[state.reality.length - 1];
+          const dayReality = state.reality.filter(
+            (e) => e.dateKey === state.selectedDateKey
+          );
+          const last = dayReality[dayReality.length - 1];
           if (last) {
             startInput.value = timestampToTimeInput(last.endTimestamp);
             clearAllFieldErrors();
@@ -540,7 +615,7 @@ export function bindCaptureEvents(
         const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
         if (!startInput || !endInput) return;
         if (!startInput.value) {
-          fieldError('start', 'Set a start time first.');
+          fieldError('start', t('capture.error.startFirst'));
           return;
         }
         if (!Number.isFinite(mins)) return;
@@ -554,60 +629,71 @@ export function bindCaptureEvents(
         return;
       }
 
-      const categoryChip = target.closest<HTMLElement>('.subcat-chip');
+      const categoryChip = target.closest<HTMLElement>('.capture-subcat');
       if (categoryChip) {
-        form.querySelectorAll('.subcat-chip').forEach((c) => c.classList.remove('selected'));
-        categoryChip.classList.add('selected');
+        form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
+        categoryChip.classList.add('active');
+        return;
+      }
+
+      const typeBtn = target.closest<HTMLElement>('.capture-toggle-btn');
+      if (typeBtn) {
+        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+        typeBtn.classList.add('active');
         return;
       }
     });
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      if (!getState) return;
+
+      const state = getState();
+      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
       clearAllFieldErrors();
 
       const desc = form.querySelector<HTMLInputElement>('[data-role="desc"]');
       const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
       const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
-      const selectedCategory = form.querySelector<HTMLElement>('.subcat-chip.selected');
-      const selectedType = form.querySelector<HTMLInputElement>(
-        'input[name="entry-type"]:checked'
-      );
+      const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
+      const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
 
       const descValue = desc?.value.trim() ?? '';
       const startValue = start?.value ?? '';
       const endValue = end?.value ?? '';
       const category = selectedCategory?.dataset.subcat ?? 'other';
-      const planned = (selectedType?.value ?? 'unplanned') === 'planned';
+      const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
 
       let hasError = false;
 
       if (descValue === '') {
-        fieldError('desc', 'Description cannot be empty.');
+        fieldError('desc', t('capture.error.descEmpty'));
         hasError = true;
       }
       if (!startValue) {
-        fieldError('start', 'Start time is required.');
+        fieldError('start', t('capture.error.startRequired'));
         hasError = true;
       }
       if (!endValue) {
-        fieldError('end', 'End time is required.');
+        fieldError('end', t('capture.error.endRequired'));
         hasError = true;
       }
       if (hasError) return;
 
+      const dateKey = state.selectedDateKey;
+
       let startTimestamp: number;
       let endTimestamp: number;
       try {
-        startTimestamp = timeInputToTimestamp(startValue);
-        endTimestamp = timeInputToTimestamp(endValue);
+        startTimestamp = timeInputToTimestamp(dateKey, startValue);
+        endTimestamp = timeInputToTimestamp(dateKey, endValue);
       } catch {
-        fieldError('start', 'Times must be in HH:MM format.');
+        fieldError('start', t('capture.error.timeFormat'));
         return;
       }
       if (endTimestamp <= startTimestamp) {
-        fieldError('end', 'End time must be after start time.');
+        fieldError('end', t('capture.error.endAfterStart'));
         return;
       }
 
@@ -615,17 +701,12 @@ export function bindCaptureEvents(
 
       if (editingIdxRaw !== undefined) {
         const editingIdx = Number(editingIdxRaw);
-        const state = getState ? getState() : null;
-        const original = state?.reality[editingIdx];
+        const original = state.reality[editingIdx];
 
-        if (
-          state &&
-          Number.isInteger(editingIdx) &&
-          original !== undefined
-        ) {
+        if (Number.isInteger(editingIdx) && original !== undefined) {
           const updated: RealityEntry = {
             id: original.id,
-            dateKey: todayDateKey(),
+            dateKey,
             startTimestamp,
             endTimestamp,
             description: descValue,
@@ -635,11 +716,11 @@ export function bindCaptureEvents(
           };
           dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
           dispatch({ type: 'AddRealityEntry', entry: updated });
-          TelegramBridge.hapticLight(); // <-- added
+          TelegramBridge.hapticLight();
         } else {
           const entry: RealityEntry = {
             id: newId(),
-            dateKey: todayDateKey(),
+            dateKey,
             startTimestamp,
             endTimestamp,
             description: descValue,
@@ -648,7 +729,7 @@ export function bindCaptureEvents(
             source: 'manual',
           };
           dispatch({ type: 'AddRealityEntry', entry });
-          TelegramBridge.hapticLight(); // <-- added
+          TelegramBridge.hapticLight();
         }
 
         delete form.dataset.editingIndex;
@@ -656,7 +737,7 @@ export function bindCaptureEvents(
       } else {
         const entry: RealityEntry = {
           id: newId(),
-          dateKey: todayDateKey(),
+          dateKey,
           startTimestamp,
           endTimestamp,
           description: descValue,
@@ -665,13 +746,15 @@ export function bindCaptureEvents(
           source: 'manual',
         };
         dispatch({ type: 'AddRealityEntry', entry });
-        TelegramBridge.hapticLight(); // <-- added
+        TelegramBridge.hapticLight();
       }
 
-      form.reset();
-      form.querySelectorAll('.subcat-chip.selected').forEach((c) => c.classList.remove('selected'));
-      const unplanned = form.querySelector<HTMLInputElement>('input[name="entry-type"][value="unplanned"]');
-      if (unplanned) unplanned.checked = true;
+      form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
+      const unplannedBtn = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
+      if (unplannedBtn) {
+        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+        unplannedBtn.classList.add('active');
+      }
       clearAllFieldErrors();
     });
   }
@@ -680,37 +763,37 @@ export function bindCaptureEvents(
     feed.addEventListener('click', (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
+      if (!getState) return;
+
+      const state = getState();
+      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
       const editBtn = target.closest<HTMLElement>('[data-role="edit"]');
       if (editBtn) {
-        if (!form || !getState) return;
+        if (!form) return;
         const idx = Number(editBtn.dataset.index);
         if (!Number.isInteger(idx)) return;
-        const state = getState();
         const entry = state.reality[idx];
         if (!entry) return;
 
         const descInput = form.querySelector<HTMLInputElement>('[data-role="desc"]');
         const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
         const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
-        const plannedRadio = form.querySelector<HTMLInputElement>(
-          'input[name="entry-type"][value="planned"]'
-        );
-        const unplannedRadio = form.querySelector<HTMLInputElement>(
-          'input[name="entry-type"][value="unplanned"]'
-        );
 
         if (descInput) descInput.value = entry.description;
         if (startInput) startInput.value = timestampToTimeInput(entry.startTimestamp);
         if (endInput) endInput.value = timestampToTimeInput(entry.endTimestamp);
-        if (plannedRadio) plannedRadio.checked = entry.planned;
-        if (unplannedRadio) unplannedRadio.checked = !entry.planned;
 
-        form.querySelectorAll('.subcat-chip').forEach((c) => c.classList.remove('selected'));
+        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+        const typeValue = entry.planned ? 'planned' : 'unplanned';
+        const typeBtn = form.querySelector<HTMLElement>(`[data-type-value="${typeValue}"]`);
+        if (typeBtn) typeBtn.classList.add('active');
+
+        form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
         const chip = form.querySelector<HTMLElement>(
-          `.subcat-chip[data-subcat="${entry.category}"]`
+          `.capture-subcat[data-subcat="${entry.category}"]`
         );
-        if (chip) chip.classList.add('selected');
+        if (chip) chip.classList.add('active');
 
         form.dataset.editingIndex = String(idx);
         setSubmitLabel('Update');
@@ -722,20 +805,15 @@ export function bindCaptureEvents(
       if (delBtn) {
         const idx = Number(delBtn.dataset.index);
         if (!Number.isInteger(idx)) return;
-        if (!getState) {
-          dispatch({ type: 'DeleteRealityEntry', index: idx });
-          return;
-        }
-        const state = getState();
         const entry = state.reality[idx];
         if (!entry) return;
 
         pendingUndo = { entry, index: idx };
         dispatch({ type: 'DeleteRealityEntry', index: idx });
 
-        showToast('Entry deleted', {
+        showToast(t('toast.realityEntryDeleted'), {
           action: {
-            label: 'Undo',
+            label: t('common.undo'),
             onClick: () => {
               if (!pendingUndo) return;
               dispatch({ type: 'AddRealityEntry', entry: pendingUndo.entry });

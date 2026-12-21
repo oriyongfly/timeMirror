@@ -8,11 +8,15 @@
   SchemaMeta,
   Settings,
   DailySummary,
+  Experiment,
 } from '../domain/types';
 import type { StorageAdapter } from './interface';
 import { validatePlan, validateRealityEntry } from '../domain/validation';
 import { formatMinutesToTime } from '../domain/time';
 import { runMigrations } from './migrations';
+import { todayKey } from '../domain/dates';
+import { showErrorBanner } from '../ui/banner';
+import { t } from '../i18n';
 
 const STORAGE_KEY = 'timeMirrorData';
 
@@ -38,6 +42,10 @@ export const DEFAULT_STATE: AppState = {
   meta: freshMeta(),
   currentView: 'morning',
   activeTimer: null,
+  activeExperiment: null,
+  experiments: [],
+  selectedDateKey: todayKey(),
+  editOverride: false,
 };
 
 // Legacy type → current type mapping.
@@ -53,6 +61,9 @@ function safeGetItem(key: string): string | null {
     return localStorage.getItem(key);
   } catch (err) {
     console.warn('[localStorage] getItem failed', err);
+    showErrorBanner(
+      'Saved data could not be read on this device. Logging still works for this session — try exporting a backup when storage becomes available.'
+    );
     return null;
   }
 }
@@ -62,6 +73,7 @@ function safeSetItem(key: string, value: string): void {
     localStorage.setItem(key, value);
   } catch (err) {
     console.warn('[localStorage] setItem failed', err);
+    showErrorBanner(t('banner.saveFailed'));
   }
 }
 
@@ -73,7 +85,7 @@ function safeRemoveItem(key: string): void {
   }
 }
 
-function cloneDefault(): AppState {
+export function cloneDefault(): AppState {
   return {
     plan: [],
     reality: [],
@@ -85,6 +97,10 @@ function cloneDefault(): AppState {
     meta: freshMeta(),
     currentView: 'morning',
     activeTimer: null,
+    activeExperiment: null,
+    experiments: [],
+    selectedDateKey: todayKey(),
+    editOverride: false,
   };
 }
 
@@ -132,10 +148,6 @@ export function loadData(): AppState {
     return cloneDefault();
   }
 
-  if (typeof parsed !== 'object' || parsed === null) {
-    return cloneDefault();
-  }
-
   // ---- Migration gate ----
   const preVersion =
     typeof (parsed as Record<string, unknown>).meta === 'object' &&
@@ -155,7 +167,6 @@ export function loadData(): AppState {
   let working: unknown = parsed;
 
   if (needsMigration) {
-    // Backup before touching anything.
     safeSetItem(BACKUP_KEY, raw);
     try {
       working = runMigrations(parsed);
@@ -163,13 +174,12 @@ export function loadData(): AppState {
       console.error('[localStorage] migration failed, restoring backup', err);
       const backup = safeGetItem(BACKUP_KEY);
       if (backup !== null) {
-        // Best-effort restore; if this fails we still return defaults.
         safeSetItem(STORAGE_KEY, backup);
       }
+      showErrorBanner(t('banner.migrationFailed'));
       return cloneDefault();
     }
   } else if (preVersion !== undefined && preVersion !== 3) {
-    // Unknown future version — do not corrupt. Fall back to defaults.
     console.warn(`[localStorage] unsupported schema version ${preVersion}`);
     return cloneDefault();
   }
@@ -224,6 +234,25 @@ export function loadData(): AppState {
     ? (candidate.summaries as DailySummary[])
     : [];
 
+  const activeExperiment: Experiment | null =
+    typeof candidate.activeExperiment === 'object' &&
+    candidate.activeExperiment !== null &&
+    typeof (candidate.activeExperiment as { startedAt?: unknown }).startedAt === 'number'
+      ? (candidate.activeExperiment as Experiment)
+      : null;
+
+  const experiments: Experiment[] = Array.isArray(candidate.experiments)
+    ? (candidate.experiments as Experiment[])
+    : [];
+
+  const selectedDateKey: string =
+    typeof candidate.selectedDateKey === 'string'
+      ? candidate.selectedDateKey
+      : todayKey();
+
+  const editOverride: boolean =
+    typeof candidate.editOverride === 'boolean' ? candidate.editOverride : false;
+
   return {
     plan: candidate.plan as PlanBlock[],
     reality: migratedReality,
@@ -237,6 +266,10 @@ export function loadData(): AppState {
       ? candidate.currentView
       : 'morning',
     activeTimer,
+    activeExperiment,
+    experiments,
+    selectedDateKey,
+    editOverride,
   };
 }
 
@@ -245,14 +278,22 @@ export function saveData(data: AppState): void {
     safeSetItem(STORAGE_KEY, JSON.stringify(data));
   } catch (err) {
     console.warn('[localStorage] saveData failed', err);
+    showErrorBanner(t('banner.saveFailed'));
   }
 }
 
+/**
+ * Removes the primary storage key and the migration backup key. Order matters
+ * only for the caller: the store's DeleteAllData dispatch removes keys first
+ * and then saves the fresh document, so the reset document is the sole
+ * remaining value.
+ */
+export function wipeAll(): void {
+  safeRemoveItem(STORAGE_KEY);
+  safeRemoveItem(BACKUP_KEY);
+}
+
 // ----- Async StorageAdapter (forward-compatible with IndexedDB) -----
-//
-// localStorage is all-or-nothing, so per-entry operations read-modify-write
-// the whole document. Inefficient but correct. IndexedDB will do true
-// per-entry writes when it lands in Phase 4.
 
 export const localStorageAdapter: StorageAdapter = {
   async readAll(_dateRange) {
@@ -301,6 +342,6 @@ export const localStorageAdapter: StorageAdapter = {
   },
 
   async clear() {
-    safeRemoveItem(STORAGE_KEY);
+    wipeAll();
   },
 };

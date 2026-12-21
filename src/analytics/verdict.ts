@@ -2,6 +2,10 @@
 import { getCategoryBreakdown } from './categories';
 import { getDayStats } from './stats';
 import { linkEntriesToBlocks, computeBlockExecutionMap } from './linking';
+import {
+  longestFocusRun as computeLongestFocusRun,
+  planAdherence as computePlanAdherence,
+} from './metrics';
 
 export interface NightData {
   totalPlannedMins: number;
@@ -13,6 +17,8 @@ export interface NightData {
   biggestTimeSink: string;
   mostProductiveHour: string;
   distractionCost: number;
+  longestFocusRun: number;
+  planAdherence: number;
 }
 
 export interface VerdictResult {
@@ -40,6 +46,8 @@ export function buildNightData(
 
   const stats = getDayStats(plan, linkedReality, []);
   const breakdown = getCategoryBreakdown(linkedReality);
+    const longestFocusRun = computeLongestFocusRun(linkedReality);
+  const planAdherence = computePlanAdherence(plan, linkedReality);
 
   // Mean execution across all plan blocks. 0 when there is no plan, 0 when
   // no block was executed. Not capped above 100 — each block is already
@@ -110,30 +118,41 @@ export function buildNightData(
     biggestTimeSink,
     mostProductiveHour,
     distractionCost: unplannedMins,
+    longestFocusRun,
+    planAdherence,
   };
 }
 
-export function generateVerdict(data: NightData): VerdictResult {
-  const plannedLine =
-    data.totalPlannedMins === 0 && data.totalRealityMins === 0
-      ? 'No time was tracked today.'
-      : `You planned ${data.totalPlannedMins} mins and tracked ${data.totalRealityMins} mins ` +
-        `— ${data.plannedPercent}% of tracked time was planned.`;
+import type { DailySummary } from '../domain/types';
+import { applyRules } from './rules';
 
-  const timeSinkLine =
-    data.biggestTimeSink === 'N/A'
-      ? 'No unplanned time recorded.'
-      : `Biggest time sink: ${data.biggestTimeSink} (${data.unplannedMins} mins unplanned total).`;
+export function generateVerdict(
+  data: NightData,
+  summaries: DailySummary[] = []
+): VerdictResult {
+  const rules = applyRules(data, summaries);
 
-  const productiveHourLine =
-    data.mostProductiveHour === 'N/A'
-      ? 'No productive hour recorded.'
-      : `Most productive hour: ${data.mostProductiveHour}.`;
+  const primary = rules[0];
+  const secondary = rules[1];
+  const third = rules[2];
+  // The positive finding is always the last rule returned by applyRules.
+  const positive = rules[rules.length - 1];
 
-  const distractionLine =
-    data.distractionCost === 0
-      ? 'Zero distraction cost — clean day.'
-      : `Distraction cost: ${data.distractionCost} mins.`;
+  const plannedLine = primary
+    ? `${primary.title}: ${primary.evidence}`
+    : '';
+
+  const timeSinkLine = secondary
+    ? `${secondary.title}: ${secondary.evidence}`
+    : '';
+
+  const productiveHourLine = positive ? positive.action : '';
+
+  const distractionLine = third
+    ? `${third.title}: ${third.evidence}`
+    : data.distractionCost === 0
+    ? 'Zero distraction cost — clean day.'
+    : `Distraction cost: ${data.distractionCost} mins.`;
 
   return { plannedLine, timeSinkLine, productiveHourLine, distractionLine };
 }

@@ -96,6 +96,28 @@ export interface DailySummary {
   totalRealityMins: number;
 }
 
+export type ExperimentMetric =
+  | 'planFidelity'
+  | 'distractionCost'
+  | 'longestFocusRun';
+
+export interface ExperimentResult {
+  beforeAvg: number;
+  afterAvg: number;
+  daysCompared: number;
+}
+
+export interface Experiment {
+  id: string;
+  title: string;
+  metric: ExperimentMetric;
+  startedAt: number;
+  startedDateKey: string;
+  targetDays: number;
+  status: 'active' | 'completed' | 'cancelled';
+  result?: ExperimentResult;
+}
+
 export interface AppState {
   plan: PlanBlock[];
   reality: RealityEntry[];
@@ -107,4 +129,8 @@ export interface AppState {
   currentView: string;
   activeTimer: ActiveTimer | null;
   summaries: DailySummary[];
+  activeExperiment: Experiment | null;
+  experiments: Experiment[];
+  selectedDateKey: string;
+  editOverride: boolean;
 }

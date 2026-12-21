@@ -8,6 +8,7 @@ import {
   MIN_MS,
   DATE_KEY,
 } from '../fixtures/sampleDay';
+import { DEFAULT_TEMPLATES } from '../../src/domain/defaultTemplates';
 
 function makeInitialState(overrides: Partial<AppState> = {}): AppState {
   return {
@@ -30,6 +31,10 @@ function makeInitialState(overrides: Partial<AppState> = {}): AppState {
     currentView: 'morning',
     activeTimer: null,
     ...overrides,
+    activeExperiment: overrides.activeExperiment ?? null,
+    experiments: overrides.experiments ?? [],
+    selectedDateKey: overrides.selectedDateKey ?? '2025-01-15',
+    editOverride: overrides.editOverride ?? false,
   };
 }
 
@@ -252,5 +257,319 @@ describe('reducer — pure', () => {
     const initial = makeInitialState();
     const out = reducer(initial, { type: 'DeletePlanItem', index: 99 });
     expect(out).toBe(initial);
+  });
+
+  it('SetSelectedDate updates selectedDateKey and resets editOverride', () => {
+    const load = vi.fn(() => makeInitialState());
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    store.dispatch({ type: 'ToggleEditOverride' });
+    expect(store.getState().editOverride).toBe(true);
+
+    store.dispatch({ type: 'SetSelectedDate', dateKey: '2025-01-10' });
+    expect(store.getState().selectedDateKey).toBe('2025-01-10');
+    expect(store.getState().editOverride).toBe(false);
+  });
+
+  it('ToggleEditOverride flips the flag both directions', () => {
+    const load = vi.fn(() => makeInitialState());
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    expect(store.getState().editOverride).toBe(false);
+
+    store.dispatch({ type: 'ToggleEditOverride' });
+    expect(store.getState().editOverride).toBe(true);
+
+    store.dispatch({ type: 'ToggleEditOverride' });
+    expect(store.getState().editOverride).toBe(false);
+  });
+
+  it('persists once per dispatch for the new actions', () => {
+    const load = vi.fn(() => makeInitialState());
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    store.dispatch({ type: 'SetSelectedDate', dateKey: '2025-01-10' });
+    expect(save).toHaveBeenCalledTimes(1);
+
+    store.dispatch({ type: 'ToggleEditOverride' });
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ApplyTemplateToWeek', () => {
+  it('creates plan blocks for each of the seven days in the window', () => {
+    const load = vi.fn(() => makeInitialState({ plan: [] }));
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    const template = DEFAULT_TEMPLATES[0];
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template,
+      startDateKey: '2025-01-15',
+    });
+
+    const state = store.getState();
+    expect(state.plan).toHaveLength(template.blocks.length * 7);
+
+    const keys = new Set(state.plan.map((b) => b.dateKey));
+    expect(keys).toEqual(
+      new Set([
+        '2025-01-15',
+        '2025-01-16',
+        '2025-01-17',
+        '2025-01-18',
+        '2025-01-19',
+        '2025-01-20',
+        '2025-01-21',
+      ])
+    );
+  });
+
+  it('leaves blocks dated outside the window untouched', () => {
+    const load = vi.fn(() =>
+      makeInitialState({
+        plan: [
+          {
+            id: 'outside-1',
+            dateKey: '2025-01-10',
+            startTimestamp: REFERENCE_MS,
+            durationMins: 30,
+            label: 'Before window',
+            category: 'other',
+            priority: 'should-do',
+            mustDo: false,
+          },
+          {
+            id: 'outside-2',
+            dateKey: '2025-01-25',
+            startTimestamp: REFERENCE_MS,
+            durationMins: 30,
+            label: 'After window',
+            category: 'other',
+            priority: 'should-do',
+            mustDo: false,
+          },
+        ],
+      })
+    );
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    const template = DEFAULT_TEMPLATES[0];
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template,
+      startDateKey: '2025-01-15',
+    });
+
+    const plan = store.getState().plan;
+    expect(plan.find((b) => b.id === 'outside-1')).toBeDefined();
+    expect(plan.find((b) => b.id === 'outside-2')).toBeDefined();
+    expect(plan.filter((b) => b.dateKey === '2025-01-15')).toHaveLength(
+      template.blocks.length
+    );
+  });
+
+  it('replaces blocks inside the window wholesale', () => {
+    const load = vi.fn(() =>
+      makeInitialState({
+        plan: [
+          {
+            id: 'inside-1',
+            dateKey: '2025-01-16',
+            startTimestamp: REFERENCE_MS,
+            durationMins: 30,
+            label: 'Old block',
+            category: 'other',
+            priority: 'should-do',
+            mustDo: false,
+          },
+        ],
+      })
+    );
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    const template = DEFAULT_TEMPLATES[0];
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template,
+      startDateKey: '2025-01-15',
+    });
+
+    const plan = store.getState().plan;
+    expect(plan.find((b) => b.id === 'inside-1')).toBeUndefined();
+    expect(plan.filter((b) => b.dateKey === '2025-01-16')).toHaveLength(
+      template.blocks.length
+    );
+  });
+
+  it('stamps block timestamps on the correct day at the day-start hour plus each offset', () => {
+    const load = vi.fn(() => makeInitialState({ plan: [] }));
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    const template = DEFAULT_TEMPLATES[0];
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template,
+      startDateKey: '2025-01-15',
+    });
+
+    const state = store.getState();
+    const dayStartHour = state.settings.dayStartHour;
+
+    const dayBlocks = state.plan.filter((b) => b.dateKey === '2025-01-17');
+    expect(dayBlocks).toHaveLength(template.blocks.length);
+
+    const base = Date.UTC(2025, 0, 17, dayStartHour, 0, 0);
+
+    // Match positionally by offset, not by label: labels in DEFAULT_TEMPLATES[0]
+    // are not guaranteed unique, so `find` by label can resolve to the wrong block.
+    const expected = template.blocks
+      .map((b) => base + b.offsetMins * 60_000)
+      .sort((a, b) => a - b);
+    const actual = dayBlocks
+      .map((b) => b.startTimestamp)
+      .sort((a, b) => a - b);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it('persists exactly once for the dispatch', () => {
+    const load = vi.fn(() => makeInitialState({ plan: [] }));
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template: DEFAULT_TEMPLATES[0],
+      startDateKey: '2025-01-15',
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('produces the exact seven-key sequence across a month boundary', () => {
+    const load = vi.fn(() => makeInitialState({ plan: [] }));
+    const save = vi.fn();
+    const store = createStore({ load, save });
+
+    const template = DEFAULT_TEMPLATES[0];
+    store.dispatch({
+      type: 'ApplyTemplateToWeek',
+      template,
+      startDateKey: '2025-01-28',
+    });
+
+    const keys = Array.from(new Set(store.getState().plan.map((b) => b.dateKey)));
+    expect(keys).toEqual([
+      '2025-01-28',
+      '2025-01-29',
+      '2025-01-30',
+      '2025-01-31',
+      '2025-02-01',
+      '2025-02-02',
+      '2025-02-03',
+    ]);
+  });
+});
+
+describe('TrimHistoryBefore', () => {
+  it('removes records strictly before the cutoff across all four arrays', () => {
+    const state = makeInitialState({
+      plan: [
+        { id: 'p-old', dateKey: '2025-01-01' } as never,
+        { id: 'p-keep', dateKey: '2025-01-10' } as never,
+      ],
+      reality: [
+        { id: 'r-old', dateKey: '2025-01-01' } as never,
+        { id: 'r-keep', dateKey: '2025-01-10' } as never,
+      ],
+      summaries: [
+        { dateKey: '2025-01-01' } as never,
+        { dateKey: '2025-01-10' } as never,
+      ],
+      completions: [
+        { planBlockId: 'p-old' } as never,
+        { planBlockId: 'p-keep' } as never,
+      ],
+    });
+    const out = reducer(state, {
+      type: 'TrimHistoryBefore',
+      cutoffDateKey: '2025-01-10',
+    });
+    expect(out.plan.map((b) => b.id)).toEqual(['p-keep']);
+    expect(out.reality.map((e) => e.id)).toEqual(['r-keep']);
+    expect(out.summaries.map((s) => s.dateKey)).toEqual(['2025-01-10']);
+    expect(out.completions.map((c) => c.planBlockId)).toEqual(['p-keep']);
+  });
+
+  it('cutoff-day records survive', () => {
+    const state = makeInitialState({
+      plan: [{ id: 'p-cutoff', dateKey: '2025-01-10' } as never],
+    });
+    const out = reducer(state, {
+      type: 'TrimHistoryBefore',
+      cutoffDateKey: '2025-01-10',
+    });
+    expect(out.plan).toHaveLength(1);
+  });
+
+  it('removes completions orphaned by plan trimming', () => {
+    const state = makeInitialState({
+      plan: [{ id: 'p-keep', dateKey: '2025-01-10' } as never],
+      completions: [
+        { planBlockId: 'p-orphan' } as never,
+        { planBlockId: 'p-keep' } as never,
+      ],
+    });
+    const out = reducer(state, {
+      type: 'TrimHistoryBefore',
+      cutoffDateKey: '2025-01-10',
+    });
+    expect(out.completions.map((c) => c.planBlockId)).toEqual(['p-keep']);
+  });
+
+  it('leaves session fields untouched', () => {
+    const state = makeInitialState({
+      selectedDateKey: '2025-01-15',
+      activeTimer: null,
+      activeExperiment: null,
+      settings: { timeFormat: '12h', dayStartHour: 8, theme: 'system' },
+    });
+    const out = reducer(state, {
+      type: 'TrimHistoryBefore',
+      cutoffDateKey: '2025-01-10',
+    });
+    expect(out.selectedDateKey).toBe('2025-01-15');
+    expect(out.activeTimer).toBeNull();
+    expect(out.activeExperiment).toBeNull();
+    expect(out.settings).toEqual(state.settings);
+  });
+
+  it('persists once per dispatch', () => {
+    const load = vi.fn(() => makeInitialState());
+    const save = vi.fn();
+    const store = createStore({ load, save });
+    store.dispatch({ type: 'TrimHistoryBefore', cutoffDateKey: '2025-01-10' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('trim with an empty history returns a content-identical state without error', () => {
+    const state = makeInitialState();
+    const out = reducer(state, {
+      type: 'TrimHistoryBefore',
+      cutoffDateKey: '2025-01-10',
+    });
+    expect(out).not.toBe(state); // uniform immutability
+    expect(out.plan).toEqual(state.plan);
+    expect(out.reality).toEqual(state.reality);
+    expect(out.completions).toEqual(state.completions);
+    expect(out.summaries).toEqual(state.summaries);
   });
 });

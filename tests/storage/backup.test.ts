@@ -30,6 +30,10 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     currentView: 'morning',
     activeTimer: null,
     ...overrides,
+    activeExperiment: overrides.activeExperiment ?? null,
+    experiments: overrides.experiments ?? [],
+    selectedDateKey: overrides.selectedDateKey ?? '2025-01-15',
+    editOverride: overrides.editOverride ?? false,
   };
 }
 
@@ -87,6 +91,36 @@ describe('importData — error paths', () => {
     const result = importData(json, 3);
     expect(result.valid).toBe(false);
     expect(result.error).toContain('plan');
+  });
+  it('preserves experiment history through export/import', () => {
+    const state = makeState({
+      experiments: [
+        {
+          id: 'exp-1',
+          title: 'Protect my focus',
+          metric: 'planFidelity',
+          startedAt: REFERENCE_MS,
+          startedDateKey: DATE_KEY,
+          targetDays: 14,
+          status: 'active',
+        },
+      ],
+      activeExperiment: {
+        id: 'exp-1',
+        title: 'Protect my focus',
+        metric: 'planFidelity',
+        startedAt: REFERENCE_MS,
+        startedDateKey: DATE_KEY,
+        targetDays: 14,
+        status: 'active',
+      },
+    });
+
+    const json = exportData(state);
+    const result = importData(json, 3);
+    expect(result.valid).toBe(true);
+    expect(result.state!.experiments).toHaveLength(1);
+    expect(result.state!.activeExperiment?.id).toBe('exp-1');
   });
 });
 

@@ -5,9 +5,12 @@
   Completion,
   ActiveTimer,
   DailySummary,
+  Experiment,
+  Template,
 } from '../domain/types';
 import type { StorageAdapter } from '../storage/interface';
-import { loadData, saveData } from '../storage/localStorage';
+import { loadData, saveData, cloneDefault, wipeAll } from '../storage/localStorage';
+import { shiftDateKey } from '../domain/dates';
 
 // ----- Actions -----
 
@@ -28,7 +31,15 @@ export type AppAction =
   | { type: 'ReplaceAll'; state: AppState }
   | { type: 'StartTimer'; description: string; category: string; planned: boolean }
   | { type: 'StopTimer'; endTimestamp: number }
-  | { type: 'AddSummary'; summary: DailySummary };
+  | { type: 'AddSummary'; summary: DailySummary }
+  | { type: 'StartExperiment'; experiment: Experiment }
+  | { type: 'CompleteExperiment'; result: Experiment['result'] }
+  | { type: 'CancelExperiment' }
+  | { type: 'SetSelectedDate'; dateKey: string }
+  | { type: 'ToggleEditOverride' }
+  | { type: 'TrimHistoryBefore'; cutoffDateKey: string }
+  | { type: 'ApplyTemplateToWeek'; template: Template; startDateKey: string }
+  | { type: 'DeleteAllData' };
 
 // ----- Reducer -----
 
@@ -159,8 +170,6 @@ export function reducer(state: AppState, action: AppAction): AppState {
       const active = state.activeTimer;
       if (active === null) return state;
 
-      // Defend against sub-second timers: ensure endTimestamp is strictly
-      // greater than startTimestamp so the entry passes validation.
       const endTimestamp =
         action.endTimestamp > active.startTimestamp
           ? action.endTimestamp
@@ -183,6 +192,7 @@ export function reducer(state: AppState, action: AppAction): AppState {
         activeTimer: null,
       };
     }
+
     case 'AddSummary': {
       const { summary } = action;
       const existingIndex = state.summaries.findIndex(
@@ -194,6 +204,150 @@ export function reducer(state: AppState, action: AppAction): AppState {
       const summaries = state.summaries.slice();
       summaries[existingIndex] = summary;
       return { ...state, summaries };
+    }
+
+    case 'StartExperiment': {
+      const { experiment } = action;
+
+      // If another experiment is active, mark its history entry cancelled.
+      let experiments = state.experiments;
+      if (state.activeExperiment) {
+        experiments = experiments.map((e) =>
+          e.id === state.activeExperiment!.id
+            ? { ...e, status: 'cancelled' as const }
+            : e
+        );
+      }
+
+      experiments = [...experiments, experiment];
+
+      return {
+        ...state,
+        activeExperiment: experiment,
+        experiments,
+      };
+    }
+
+    case 'CompleteExperiment': {
+      const active = state.activeExperiment;
+      if (active === null) return state;
+
+      const completed: Experiment = {
+        ...active,
+        status: 'completed',
+        result: action.result,
+      };
+
+      const experiments = state.experiments.map((e) =>
+        e.id === completed.id ? completed : e
+      );
+
+      return {
+        ...state,
+        activeExperiment: null,
+        experiments,
+      };
+    }
+
+    case 'CancelExperiment': {
+      const active = state.activeExperiment;
+      if (active === null) return state;
+
+      const cancelled: Experiment = {
+        ...active,
+        status: 'cancelled',
+      };
+
+      const experiments = state.experiments.map((e) =>
+        e.id === cancelled.id ? cancelled : e
+      );
+
+      return {
+        ...state,
+        activeExperiment: null,
+        experiments,
+      };
+    }
+
+    case 'SetSelectedDate':
+      return {
+        ...state,
+        selectedDateKey: action.dateKey,
+        editOverride: false,
+      };
+
+    case 'ToggleEditOverride':
+      return { ...state, editOverride: !state.editOverride };
+
+    case 'ApplyTemplateToWeek': {
+      const { template, startDateKey } = action;
+
+      const windowKeys: string[] = [];
+      for (let offset = 0; offset < 7; offset += 1) {
+        windowKeys.push(shiftDateKey(startDateKey, offset));
+      }
+      const windowSet = new Set(windowKeys);
+
+      const keptBlocks = state.plan.filter((b) => !windowSet.has(b.dateKey));
+
+      const newBlocks: PlanBlock[] = [];
+      for (const dateKey of windowKeys) {
+        const [y, mo, d] = dateKey.split('-').map(Number);
+        const baseMs = Date.UTC(
+          y,
+          mo - 1,
+          d,
+          state.settings.dayStartHour,
+          0,
+          0
+        );
+        for (const block of template.blocks) {
+          newBlocks.push({
+            id: newId(),
+            dateKey,
+            startTimestamp: baseMs + block.offsetMins * 60_000,
+            durationMins: block.durationMins,
+            label: block.label,
+            category: block.category,
+            priority: block.priority,
+            mustDo: block.mustDo,
+            estimatedMins: block.estimatedMins,
+          });
+        }
+      }
+
+      return {
+        ...state,
+        plan: [...keptBlocks, ...newBlocks],
+      };
+    }
+    
+    case 'TrimHistoryBefore': {
+  const cutoff = action.cutoffDateKey;
+
+  const plan = state.plan.filter((b) => b.dateKey >= cutoff);
+  const reality = state.reality.filter((e) => e.dateKey >= cutoff);
+  const summaries = state.summaries.filter((s) => s.dateKey >= cutoff);
+
+  const survivingPlanIds = new Set(plan.map((b) => b.id));
+  const completions = state.completions.filter((c) =>
+    survivingPlanIds.has(c.planBlockId)
+  );
+
+  return {
+    ...state,
+    plan,
+    reality,
+    completions,
+    summaries,
+  };
+}
+
+    case 'DeleteAllData': {
+      // Fresh default: empty collections, null session, default settings,
+      // new meta timestamps, selected date reset to today, morning view.
+      // `wipeAll` is invoked by the save path; the reducer stays pure.
+      return cloneDefault();
     }
 
     default:
@@ -220,12 +374,6 @@ export interface StoreOptions {
 }
 
 export function createStore(options: StoreOptions = {}): Store {
-  // Resolution order:
-  //   1. Explicit load/save (tests, custom backends) — highest priority.
-  //   2. adapter — wrap it with a local cache so dispatch stays synchronous:
-  //      we read once at construction, then fire-and-forget replaceAll on
-  //      each dispatch (rejections are logged, never thrown into dispatch).
-  //   3. Default sync localStorage loadData/saveData.
   let load: () => AppState;
   let save: (state: AppState) => void;
 
@@ -243,12 +391,7 @@ export function createStore(options: StoreOptions = {}): Store {
       : saveData;
   } else if (options.save) {
     load = options.adapter
-      ? () => {
-          // Synchronous fallback: adapter.readAll is async and we can't await
-          // here. Use the default sync loader for the initial snapshot; the
-          // adapter takes over for subsequent writes.
-          return loadData();
-        }
+      ? () => loadData()
       : loadData;
     save = options.save;
   } else if (options.adapter) {
@@ -281,7 +424,13 @@ export function createStore(options: StoreOptions = {}): Store {
   }
 
   function dispatch(action: AppAction): void {
-    state = reducer(state, action);
+    const next = reducer(state, action);
+    state = next;
+    if (action.type === 'DeleteAllData') {
+      // Remove-then-save: the reset document is the only remaining value, and
+      // the migration backup key is wiped alongside the primary key.
+      wipeAll();
+    }
     save(state);
     notify();
   }

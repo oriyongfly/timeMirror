@@ -38,3 +38,39 @@ during Phase 1. Each line is one observable behavior.
 
 > Note: The "known broken" items are listed so they are tracked as intentional
 > defects to fix in Phase 1. They must not get *worse* before then.
+
+---
+
+## Release-gate checklist (closed beta)
+
+Each entry is a verifiable pass/fail statement. Run the command gate in order;
+the manual and device entries are marked pass/fail after execution.
+
+### Command gate
+- [ ] `npm run build` is green.
+- [ ] `npm run test` is green.
+- [ ] `npm run lint` is green.
+- [ ] `npm run audit` is green (fails on high or critical advisories).
+
+### Manual backup/restore drill
+- [ ] Export a JSON backup on profile A.
+- [ ] Import that backup into a clean profile B.
+- [ ] Summaries and history are identical between A and B after import.
+
+### Telegram device matrix
+For each of iOS, Android (including a low-end device), desktop, and web:
+- [ ] Cold start succeeds.
+- [ ] Background/return mid-timer preserves the active timer.
+- [ ] Keyboard open over the capture form keeps the form usable.
+- [ ] Theme switch applies and persists.
+- [ ] Poor-network load renders the shell from cache.
+
+### Claim verification
+- [ ] Badge reads "Stored on your device".
+- [ ] Privacy note states data never leaves the device, storage is local storage, export is the only transfer mechanism, deletion is available.
+- [ ] Share-card contents are free of raw activity text.
+- [ ] Delete-all leaves no storage keys behind (primary and migration backup).
+
+### i18n completeness
+- [ ] Every user-visible string resolves from the catalog.
+- [ ] Grepping view modules for quoted sentences finds no stray literals.

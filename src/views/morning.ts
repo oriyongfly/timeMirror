@@ -1,6 +1,8 @@
 ﻿import type { AppState } from '../domain/types';
 import type { Store } from '../state/store';
 import { TelegramBridge } from '../telegram/index';
+import { formatTimestamp } from '../domain/time';
+import { t } from '../i18n';
 
 export function renderMorning(state: AppState, root?: HTMLElement): void {
   const container = root ?? document.getElementById('view-morning');
@@ -8,38 +10,49 @@ export function renderMorning(state: AppState, root?: HTMLElement): void {
 
   container.textContent = '';
 
-  if (state.plan.length === 0) {
+  const selected = state.selectedDateKey;
+  const plan = state.plan.filter((b) => b.dateKey === selected);
+
+  if (plan.length === 0) {
     const empty = document.createElement('p');
-    empty.className = 'empty-state';
-    empty.textContent = 'No plan for today. Add items in Admin.';
+    empty.className = 'morning-footer-note';
+    empty.textContent = t('morning.empty');
     container.appendChild(empty);
     return;
   }
 
-  const list = document.createElement('div');
-  list.className = 'plan-list';
+  const planIds = new Set(plan.map((b) => b.id));
+  const completions = state.completions.filter((c) => planIds.has(c.planBlockId));
 
-  state.plan.forEach((item) => {
-    const completed = state.completions.some(
+  const list = document.createElement('ul');
+  list.className = 'schedule-list';
+
+  plan.forEach((item) => {
+    const completed = completions.some(
       (c) => c.planBlockId === item.id && c.completed
     );
 
-    const row = document.createElement('div');
-    row.className = 'plan-item';
+    const row = document.createElement('li');
+    row.className = completed ? 'schedule-item done' : 'schedule-item';
 
     const label = document.createElement('label');
-    label.className = 'plan-item-label';
+    label.className = 'exec-toggle';
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = completed;
     checkbox.dataset.planBlockId = item.id;
 
+    const timeChip = document.createElement('span');
+    timeChip.className = 'time-chip';
+    timeChip.textContent = formatTimestamp(item.startTimestamp, '12h');
+
     const text = document.createElement('span');
-    text.className = 'plan-item-text';
+    text.className = 'task-label';
     text.textContent = item.label;
 
     label.appendChild(checkbox);
+    label.appendChild(timeChip);
     label.appendChild(text);
     row.appendChild(label);
     list.appendChild(row);

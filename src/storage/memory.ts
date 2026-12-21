@@ -1,5 +1,6 @@
 import type { AppState, Settings, SchemaMeta } from '../domain/types';
 import type { StorageAdapter } from './interface';
+import { todayKey } from '../domain/dates';
 
 const DEFAULT_SETTINGS: Settings = {
   timeFormat: '12h',
@@ -24,6 +25,10 @@ function cloneDefault(): AppState {
     meta: freshMeta(),
     currentView: 'morning',
     activeTimer: null,
+    activeExperiment: null,
+    experiments: [],
+    selectedDateKey: todayKey(),
+    editOverride: false,
   };
 }
 
@@ -39,6 +44,12 @@ function cloneState(state: AppState): AppState {
     meta: { ...state.meta },
     currentView: state.currentView,
     activeTimer: state.activeTimer ? { ...state.activeTimer } : null,
+    activeExperiment: state.activeExperiment
+      ? { ...state.activeExperiment }
+      : null,
+    experiments: state.experiments.map((e) => ({ ...e })),
+    selectedDateKey: state.selectedDateKey,
+    editOverride: state.editOverride,
   };
 }
 
