@@ -9,44 +9,6 @@ import { TelegramBridge } from './telegram/index';
 import { buildDailySummary } from './analytics/dailySummary';
 import { renderDateBar, bindDateBarEvents } from './ui/dateBar';
 import { renderWeek, bindWeekEvents } from './views/week';
-import { t } from './i18n';
-
-/**
- * Fill the static shell's user-facing copy from the catalog. The HTML carries
- * English fallback text for first paint; this rewrites brand, badge, privacy
- * note, and nav labels from the active catalog so the shell localizes with
- * the views once a second catalog exists.
- */
-function localizeShell(): void {
-  const brand = document.querySelector<HTMLElement>('header .brand');
-  if (brand) brand.textContent = t('app.brand');
-
-  const badge = document.querySelector<HTMLElement>('header .privacy-badge');
-  if (badge) {
-    // Keep the lock icon; replace only the trailing text node.
-    const textNode = Array.from(badge.childNodes).find(
-      (n): n is Text =>
-        n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== ''
-    );
-    if (textNode) textNode.textContent = ` ${t('app.badge')} `;
-  }
-
-  const privacyNote = document.getElementById('privacy-note');
-  if (privacyNote) privacyNote.textContent = t('app.privacyNote');
-
-  const navLabels: Record<string, string> = {
-    morning: t('app.nav.morning'),
-    capture: t('app.nav.capture'),
-    night: t('app.nav.night'),
-    week: t('app.nav.week'),
-    admin: t('app.nav.admin'),
-  };
-  document.querySelectorAll<HTMLButtonElement>('#nav button[data-view]').forEach((button) => {
-    const label = navLabels[button.dataset.view ?? ''];
-    if (label) button.textContent = label;
-  });
-}
-
 
 async function registerServiceWorker(): Promise<void> {
   if (!import.meta.env.PROD) return;
@@ -67,8 +29,6 @@ function applyThemeParams(): void {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  localizeShell();
-
   const nav = document.getElementById('nav');
   if (!nav) {
     console.error('[app] #nav element not found');
