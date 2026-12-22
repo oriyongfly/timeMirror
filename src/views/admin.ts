@@ -401,7 +401,22 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
 
   dataBody.appendChild(dangerZone);
 
-  renderHelp(dataBody);
+  // ----- Help toggle -----
+  const helpToggleBtn = document.createElement('button');
+  helpToggleBtn.type = 'button';
+  helpToggleBtn.className = 'admin-btn secondary';
+  helpToggleBtn.textContent = 'Help';
+  dataBody.appendChild(helpToggleBtn);
+
+  const helpWrapper = document.createElement('div');
+  helpWrapper.hidden = true;
+  renderHelp(helpWrapper);
+  dataBody.appendChild(helpWrapper);
+
+  helpToggleBtn.addEventListener('click', () => {
+    helpWrapper.hidden = !helpWrapper.hidden;
+    helpToggleBtn.textContent = helpWrapper.hidden ? 'Help' : 'Hide Help';
+  });
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
@@ -511,6 +526,26 @@ export function bindAdminEvents(
       const to = direction === 'up' ? idx - 1 : idx + 1;
       dispatch({ type: 'ReorderPlanItem', from, to });
     }
+  });
+
+  // ----- Add plan form (click and Enter-key delegation) -----
+  container.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const submitBtn = target.closest<HTMLElement>('button[type="submit"]');
+    if (!submitBtn) return;
+    const form = submitBtn.closest<HTMLFormElement>('[data-role="add-plan-form"]');
+    if (!form) return;
+    event.preventDefault();
+    handleAddPlanForm(form, dispatch, getState);
+  });
+
+  container.addEventListener('submit', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLFormElement)) return;
+    if (target.dataset.role !== 'add-plan-form') return;
+    event.preventDefault();
+    handleAddPlanForm(target, dispatch, getState);
   });
 
   // ----- Trim older data -----
@@ -671,14 +706,20 @@ export function bindAdminEvents(
     };
     reader.readAsText(file);
   });
+}
 
-  // ----- Add plan form -----
-  const form = container.querySelector<HTMLFormElement>(
-    '[data-role="add-plan-form"]'
-  );
-  const errorMsg = form?.querySelector<HTMLElement>('[data-role="error"]');
+function handleAddPlanForm(
+  form: HTMLFormElement,
+  dispatch: Store['dispatch'],
+  getState?: () => AppState
+): void {
+  if (!getState) return;
 
-  function setError(msg: string | null): void {
+  const state = getState();
+  if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+
+  const errorMsg = form.querySelector<HTMLElement>('[data-role="error"]');
+  const setError = (msg: string | null): void => {
     if (!errorMsg) return;
     if (msg === null) {
       errorMsg.hidden = true;
@@ -687,67 +728,59 @@ export function bindAdminEvents(
       errorMsg.textContent = msg;
       errorMsg.hidden = false;
     }
+  };
+
+  const timeInput = form.querySelector<HTMLInputElement>(
+    '[data-role="plan-time"]'
+  );
+  const labelInput = form.querySelector<HTMLInputElement>(
+    '[data-role="plan-label"]'
+  );
+  const durInput = form.querySelector<HTMLInputElement>(
+    '[data-role="plan-duration"]'
+  );
+
+  const timeValue = timeInput?.value ?? '';
+  const labelValue = labelInput?.value.trim() ?? '';
+  const durValue = Number(durInput?.value ?? '');
+
+  if (labelValue === '') {
+    setError(t('admin.plan.labelEmpty'));
+    return;
+  }
+  if (!Number.isFinite(durValue) || durValue <= 0) {
+    setError(t('admin.plan.durationInvalid'));
+    return;
+  }
+  if (!timeValue) {
+    setError(t('admin.plan.timeRequired'));
+    return;
   }
 
-  form?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (!getState) return;
+  const dateKey = state.selectedDateKey;
 
-    const state = getState();
-    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+  let startTimestamp: number;
+  try {
+    startTimestamp = timeInputToTimestamp(dateKey, timeValue);
+  } catch {
+    setError(t('admin.plan.timeFormat'));
+    return;
+  }
 
-    const timeInput = form.querySelector<HTMLInputElement>(
-      '[data-role="plan-time"]'
-    );
-    const labelInput = form.querySelector<HTMLInputElement>(
-      '[data-role="plan-label"]'
-    );
-    const durInput = form.querySelector<HTMLInputElement>(
-      '[data-role="plan-duration"]'
-    );
-
-    const timeValue = timeInput?.value ?? '';
-    const labelValue = labelInput?.value.trim() ?? '';
-    const durValue = Number(durInput?.value ?? '');
-
-    if (labelValue === '') {
-      setError(t('admin.plan.labelEmpty'));
-      return;
-    }
-    if (!Number.isFinite(durValue) || durValue <= 0) {
-      setError(t('admin.plan.durationInvalid'));
-      return;
-    }
-    if (!timeValue) {
-      setError(t('admin.plan.timeRequired'));
-      return;
-    }
-
-    const dateKey = state.selectedDateKey;
-
-    let startTimestamp: number;
-    try {
-      startTimestamp = timeInputToTimestamp(dateKey, timeValue);
-    } catch {
-      setError(t('admin.plan.timeFormat'));
-      return;
-    }
-
-    dispatch({
-      type: 'AddPlanItem',
-      item: {
-        id: newId(),
-        dateKey,
-        startTimestamp,
-        durationMins: durValue,
-        label: labelValue,
-        category: 'other',
-        priority: 'should-do',
-        mustDo: false,
-      },
-    });
-    showToast(t('toast.planItemAdded'));
-    form.reset();
-    setError(null);
+  dispatch({
+    type: 'AddPlanItem',
+    item: {
+      id: newId(),
+      dateKey,
+      startTimestamp,
+      durationMins: durValue,
+      label: labelValue,
+      category: 'other',
+      priority: 'should-do',
+      mustDo: false,
+    },
   });
+  showToast(t('toast.planItemAdded'));
+  form.reset();
+  setError(null);
 }

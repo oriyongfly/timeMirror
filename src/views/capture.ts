@@ -584,6 +584,118 @@ export function bindCaptureEvents(
       const state = getState();
       if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
+      // ----- Submit button -----
+      const submitBtn = target.closest<HTMLElement>('[data-role="submit"]');
+      if (submitBtn) {
+        clearAllFieldErrors();
+
+        const desc = form.querySelector<HTMLInputElement>('[data-role="desc"]');
+        const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
+        const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
+        const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
+        const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
+
+        const descValue = desc?.value.trim() ?? '';
+        const startValue = start?.value ?? '';
+        const endValue = end?.value ?? '';
+        const category = selectedCategory?.dataset.subcat ?? 'other';
+        const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
+
+        let hasError = false;
+
+        if (descValue === '') {
+          fieldError('desc', t('capture.error.descEmpty'));
+          hasError = true;
+        }
+        if (!startValue) {
+          fieldError('start', t('capture.error.startRequired'));
+          hasError = true;
+        }
+        if (!endValue) {
+          fieldError('end', t('capture.error.endRequired'));
+          hasError = true;
+        }
+        if (hasError) return;
+
+        const dateKey = state.selectedDateKey;
+
+        let startTimestamp: number;
+        let endTimestamp: number;
+        try {
+          startTimestamp = timeInputToTimestamp(dateKey, startValue);
+          endTimestamp = timeInputToTimestamp(dateKey, endValue);
+        } catch {
+          fieldError('start', t('capture.error.timeFormat'));
+          return;
+        }
+        if (endTimestamp <= startTimestamp) {
+          fieldError('end', t('capture.error.endAfterStart'));
+          return;
+        }
+
+        const editingIdxRaw = form.dataset.editingIndex;
+
+        if (editingIdxRaw !== undefined) {
+          const editingIdx = Number(editingIdxRaw);
+          const original = state.reality[editingIdx];
+
+          if (Number.isInteger(editingIdx) && original !== undefined) {
+            const updated: RealityEntry = {
+              id: original.id,
+              dateKey,
+              startTimestamp,
+              endTimestamp,
+              description: descValue,
+              planned,
+              category,
+              source: original.source,
+            };
+            dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
+            dispatch({ type: 'AddRealityEntry', entry: updated });
+            TelegramBridge.hapticLight();
+          } else {
+            const entry: RealityEntry = {
+              id: newId(),
+              dateKey,
+              startTimestamp,
+              endTimestamp,
+              description: descValue,
+              planned,
+              category,
+              source: 'manual',
+            };
+            dispatch({ type: 'AddRealityEntry', entry });
+            TelegramBridge.hapticLight();
+          }
+
+          delete form.dataset.editingIndex;
+          setSubmitLabel('Log');
+        } else {
+          const entry: RealityEntry = {
+            id: newId(),
+            dateKey,
+            startTimestamp,
+            endTimestamp,
+            description: descValue,
+            planned,
+            category,
+            source: 'manual',
+          };
+          dispatch({ type: 'AddRealityEntry', entry });
+          TelegramBridge.hapticLight();
+        }
+
+        form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
+        const unplannedToggle = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
+        if (unplannedToggle) {
+          form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+          unplannedToggle.classList.add('active');
+        }
+        clearAllFieldErrors();
+        return;
+      }
+
+      // ----- Preset buttons -----
       const preset = target.closest<HTMLButtonElement>('[data-preset]');
       if (preset) {
         const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
@@ -608,6 +720,7 @@ export function bindCaptureEvents(
         return;
       }
 
+      // ----- Duration chips -----
       const chip = target.closest<HTMLElement>('.duration-chip');
       if (chip) {
         const mins = Number(chip.dataset.minutes);
@@ -629,6 +742,7 @@ export function bindCaptureEvents(
         return;
       }
 
+      // ----- Category chips -----
       const categoryChip = target.closest<HTMLElement>('.capture-subcat');
       if (categoryChip) {
         form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
@@ -636,126 +750,13 @@ export function bindCaptureEvents(
         return;
       }
 
+      // ----- Planned / Unplanned toggle -----
       const typeBtn = target.closest<HTMLElement>('.capture-toggle-btn');
       if (typeBtn) {
         form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
         typeBtn.classList.add('active');
         return;
       }
-    });
-
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!getState) return;
-
-      const state = getState();
-      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
-
-      clearAllFieldErrors();
-
-      const desc = form.querySelector<HTMLInputElement>('[data-role="desc"]');
-      const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
-      const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
-      const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
-      const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
-
-      const descValue = desc?.value.trim() ?? '';
-      const startValue = start?.value ?? '';
-      const endValue = end?.value ?? '';
-      const category = selectedCategory?.dataset.subcat ?? 'other';
-      const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
-
-      let hasError = false;
-
-      if (descValue === '') {
-        fieldError('desc', t('capture.error.descEmpty'));
-        hasError = true;
-      }
-      if (!startValue) {
-        fieldError('start', t('capture.error.startRequired'));
-        hasError = true;
-      }
-      if (!endValue) {
-        fieldError('end', t('capture.error.endRequired'));
-        hasError = true;
-      }
-      if (hasError) return;
-
-      const dateKey = state.selectedDateKey;
-
-      let startTimestamp: number;
-      let endTimestamp: number;
-      try {
-        startTimestamp = timeInputToTimestamp(dateKey, startValue);
-        endTimestamp = timeInputToTimestamp(dateKey, endValue);
-      } catch {
-        fieldError('start', t('capture.error.timeFormat'));
-        return;
-      }
-      if (endTimestamp <= startTimestamp) {
-        fieldError('end', t('capture.error.endAfterStart'));
-        return;
-      }
-
-      const editingIdxRaw = form.dataset.editingIndex;
-
-      if (editingIdxRaw !== undefined) {
-        const editingIdx = Number(editingIdxRaw);
-        const original = state.reality[editingIdx];
-
-        if (Number.isInteger(editingIdx) && original !== undefined) {
-          const updated: RealityEntry = {
-            id: original.id,
-            dateKey,
-            startTimestamp,
-            endTimestamp,
-            description: descValue,
-            planned,
-            category,
-            source: original.source,
-          };
-          dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
-          dispatch({ type: 'AddRealityEntry', entry: updated });
-          TelegramBridge.hapticLight();
-        } else {
-          const entry: RealityEntry = {
-            id: newId(),
-            dateKey,
-            startTimestamp,
-            endTimestamp,
-            description: descValue,
-            planned,
-            category,
-            source: 'manual',
-          };
-          dispatch({ type: 'AddRealityEntry', entry });
-          TelegramBridge.hapticLight();
-        }
-
-        delete form.dataset.editingIndex;
-        setSubmitLabel('Log');
-      } else {
-        const entry: RealityEntry = {
-          id: newId(),
-          dateKey,
-          startTimestamp,
-          endTimestamp,
-          description: descValue,
-          planned,
-          category,
-          source: 'manual',
-        };
-        dispatch({ type: 'AddRealityEntry', entry });
-        TelegramBridge.hapticLight();
-      }
-
-      form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
-      const unplannedBtn = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
-      if (unplannedBtn) {
-        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-        unplannedBtn.classList.add('active');
-      }
-      clearAllFieldErrors();
     });
   }
 
