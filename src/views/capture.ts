@@ -490,66 +490,11 @@ export function bindCaptureEvents(
   dispatch: Store['dispatch'],
   getState?: () => AppState
 ): void {
-  // Bindings remain attached even when readOnly — handlers check state.
-
-  const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
-
-  if (timerSection) {
-    timerSection.addEventListener('click', (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (!getState) return;
-
-      const state = getState();
-      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
-
-      const catChip = target.closest<HTMLElement>('[data-role="timer-category-chip"]');
-      if (catChip) {
-        timerSection
-          .querySelectorAll('[data-role="timer-category-chip"]')
-          .forEach((c) => c.classList.remove('selected'));
-        catChip.classList.add('selected');
-        return;
-      }
-
-      const startBtn = target.closest<HTMLElement>('[data-role="timer-start"]');
-      if (startBtn) {
-        if (getState().activeTimer !== null) {
-          const err = timerSection.querySelector<HTMLElement>('[data-role="timer-error"]');
-          if (err) {
-            err.textContent = t('capture.timer.stopFirst');
-            err.hidden = false;
-          }
-          return;
-        }
-        const desc = timerSection.querySelector<HTMLInputElement>('[data-role="timer-desc"]');
-        const selectedCat = timerSection.querySelector<HTMLElement>(
-          '[data-role="timer-category-chip"].selected'
-        );
-        const description = desc?.value.trim() ?? '';
-        const category = selectedCat?.dataset.subcat ?? 'other';
-        dispatch({
-          type: 'StartTimer',
-          description,
-          category,
-          planned: false,
-        });
-        return;
-      }
-
-      const stopBtn = target.closest<HTMLElement>('[data-role="timer-stop"]');
-      if (stopBtn) {
-        dispatch({ type: 'StopTimer', endTimestamp: Date.now() });
-        TelegramBridge.hapticLight();
-        return;
-      }
-    });
-  }
-
-  const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
-  const feed = container.querySelector<HTMLElement>('[data-role="feed"]');
+  // Single delegated click listener on the container. All queries happen at
+  // event time against the live DOM, so re-renders never orphan listeners.
 
   function fieldError(role: 'desc' | 'start' | 'end', msg: string | null): void {
+    const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
     const el = form?.querySelector<HTMLElement>(`[data-role="error-${role}"]`);
     if (!el) return;
     if (msg === null) {
@@ -568,6 +513,7 @@ export function bindCaptureEvents(
   }
 
   function setSubmitLabel(label: 'Log' | 'Update'): void {
+    const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
     const submitBtn = form?.querySelector<HTMLButtonElement>('[data-role="submit"]');
     if (submitBtn) {
       submitBtn.textContent =
@@ -575,101 +521,132 @@ export function bindCaptureEvents(
     }
   }
 
-  if (form) {
-    form.addEventListener('click', (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (!getState) return;
+  container.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!getState) return;
 
-      const state = getState();
-      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+    const state = getState();
+    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
-      // ----- Submit button -----
-      const submitBtn = target.closest<HTMLElement>('[data-role="submit"]');
-      if (submitBtn) {
-        clearAllFieldErrors();
+    // ----- Timer category chips -----
+    const catChip = target.closest<HTMLElement>('[data-role="timer-category-chip"]');
+    if (catChip) {
+      const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
+      timerSection
+        ?.querySelectorAll('[data-role="timer-category-chip"]')
+        .forEach((c) => c.classList.remove('selected'));
+      catChip.classList.add('selected');
+      return;
+    }
 
-        const desc = form.querySelector<HTMLInputElement>('[data-role="desc"]');
-        const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
-        const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
-        const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
-        const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
-
-        const descValue = desc?.value.trim() ?? '';
-        const startValue = start?.value ?? '';
-        const endValue = end?.value ?? '';
-        const category = selectedCategory?.dataset.subcat ?? 'other';
-        const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
-
-        let hasError = false;
-
-        if (descValue === '') {
-          fieldError('desc', t('capture.error.descEmpty'));
-          hasError = true;
+    // ----- Timer start -----
+    const startBtn = target.closest<HTMLElement>('[data-role="timer-start"]');
+    if (startBtn) {
+      const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
+      if (state.activeTimer !== null) {
+        const err = timerSection?.querySelector<HTMLElement>('[data-role="timer-error"]');
+        if (err) {
+          err.textContent = t('capture.timer.stopFirst');
+          err.hidden = false;
         }
-        if (!startValue) {
-          fieldError('start', t('capture.error.startRequired'));
-          hasError = true;
-        }
-        if (!endValue) {
-          fieldError('end', t('capture.error.endRequired'));
-          hasError = true;
-        }
-        if (hasError) return;
+        return;
+      }
+      const desc = timerSection?.querySelector<HTMLInputElement>('[data-role="timer-desc"]');
+      const selectedCat = timerSection?.querySelector<HTMLElement>(
+        '[data-role="timer-category-chip"].selected'
+      );
+      const description = desc?.value.trim() ?? '';
+      const category = selectedCat?.dataset.subcat ?? 'other';
+      dispatch({
+        type: 'StartTimer',
+        description,
+        category,
+        planned: false,
+      });
+      return;
+    }
 
-        const dateKey = state.selectedDateKey;
+    // ----- Timer stop -----
+    const stopBtn = target.closest<HTMLElement>('[data-role="timer-stop"]');
+    if (stopBtn) {
+      dispatch({ type: 'StopTimer', endTimestamp: Date.now() });
+      TelegramBridge.hapticLight();
+      return;
+    }
 
-        let startTimestamp: number;
-        let endTimestamp: number;
-        try {
-          startTimestamp = timeInputToTimestamp(dateKey, startValue);
-          endTimestamp = timeInputToTimestamp(dateKey, endValue);
-        } catch {
-          fieldError('start', t('capture.error.timeFormat'));
-          return;
-        }
-        if (endTimestamp <= startTimestamp) {
-          fieldError('end', t('capture.error.endAfterStart'));
-          return;
-        }
+    // ----- Submit button -----
+    const submitBtn = target.closest<HTMLElement>('[data-role="submit"]');
+    if (submitBtn) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
 
-        const editingIdxRaw = form.dataset.editingIndex;
+      clearAllFieldErrors();
 
-        if (editingIdxRaw !== undefined) {
-          const editingIdx = Number(editingIdxRaw);
-          const original = state.reality[editingIdx];
+      const desc = form.querySelector<HTMLInputElement>('[data-role="desc"]');
+      const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
+      const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
+      const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
+      const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
 
-          if (Number.isInteger(editingIdx) && original !== undefined) {
-            const updated: RealityEntry = {
-              id: original.id,
-              dateKey,
-              startTimestamp,
-              endTimestamp,
-              description: descValue,
-              planned,
-              category,
-              source: original.source,
-            };
-            dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
-            dispatch({ type: 'AddRealityEntry', entry: updated });
-            TelegramBridge.hapticLight();
-          } else {
-            const entry: RealityEntry = {
-              id: newId(),
-              dateKey,
-              startTimestamp,
-              endTimestamp,
-              description: descValue,
-              planned,
-              category,
-              source: 'manual',
-            };
-            dispatch({ type: 'AddRealityEntry', entry });
-            TelegramBridge.hapticLight();
-          }
+      const descValue = desc?.value.trim() ?? '';
+      const startValue = start?.value ?? '';
+      const endValue = end?.value ?? '';
+      const category = selectedCategory?.dataset.subcat ?? 'other';
+      const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
 
-          delete form.dataset.editingIndex;
-          setSubmitLabel('Log');
+      let hasError = false;
+
+      if (descValue === '') {
+        fieldError('desc', t('capture.error.descEmpty'));
+        hasError = true;
+      }
+      if (!startValue) {
+        fieldError('start', t('capture.error.startRequired'));
+        hasError = true;
+      }
+      if (!endValue) {
+        fieldError('end', t('capture.error.endRequired'));
+        hasError = true;
+      }
+      if (hasError) return;
+
+      const dateKey = state.selectedDateKey;
+
+      let startTimestamp: number;
+      let endTimestamp: number;
+      try {
+        startTimestamp = timeInputToTimestamp(dateKey, startValue);
+        endTimestamp = timeInputToTimestamp(dateKey, endValue);
+      } catch {
+        fieldError('start', t('capture.error.timeFormat'));
+        return;
+      }
+      if (endTimestamp <= startTimestamp) {
+        fieldError('end', t('capture.error.endAfterStart'));
+        return;
+      }
+
+      const editingIdxRaw = form.dataset.editingIndex;
+
+      if (editingIdxRaw !== undefined) {
+        const editingIdx = Number(editingIdxRaw);
+        const original = state.reality[editingIdx];
+
+        if (Number.isInteger(editingIdx) && original !== undefined) {
+          const updated: RealityEntry = {
+            id: original.id,
+            dateKey,
+            startTimestamp,
+            endTimestamp,
+            description: descValue,
+            planned,
+            category,
+            source: original.source,
+          };
+          dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
+          dispatch({ type: 'AddRealityEntry', entry: updated });
+          TelegramBridge.hapticLight();
         } else {
           const entry: RealityEntry = {
             id: newId(),
@@ -685,149 +662,165 @@ export function bindCaptureEvents(
           TelegramBridge.hapticLight();
         }
 
-        form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
-        const unplannedToggle = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
-        if (unplannedToggle) {
-          form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-          unplannedToggle.classList.add('active');
-        }
+        delete form.dataset.editingIndex;
+        setSubmitLabel('Log');
+      } else {
+        const entry: RealityEntry = {
+          id: newId(),
+          dateKey,
+          startTimestamp,
+          endTimestamp,
+          description: descValue,
+          planned,
+          category,
+          source: 'manual',
+        };
+        dispatch({ type: 'AddRealityEntry', entry });
+        TelegramBridge.hapticLight();
+      }
+
+      form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
+      const unplannedToggle = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
+      if (unplannedToggle) {
+        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+        unplannedToggle.classList.add('active');
+      }
+      clearAllFieldErrors();
+      return;
+    }
+
+    // ----- Preset buttons -----
+    const preset = target.closest<HTMLButtonElement>('[data-preset]');
+    if (preset) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
+      if (!startInput) return;
+      const kind = preset.dataset.preset;
+      if (kind === 'now') {
+        startInput.value = currentTimeInput();
         clearAllFieldErrors();
-        return;
-      }
-
-      // ----- Preset buttons -----
-      const preset = target.closest<HTMLButtonElement>('[data-preset]');
-      if (preset) {
-        const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
-        if (!startInput) return;
-        const kind = preset.dataset.preset;
-        if (kind === 'now') {
-          startInput.value = currentTimeInput();
-          clearAllFieldErrors();
-        } else if (kind === 'five-ago') {
-          startInput.value = minutesAgoInput(5);
-          clearAllFieldErrors();
-        } else if (kind === 'after-last') {
-          const dayReality = state.reality.filter(
-            (e) => e.dateKey === state.selectedDateKey
-          );
-          const last = dayReality[dayReality.length - 1];
-          if (last) {
-            startInput.value = timestampToTimeInput(last.endTimestamp);
-            clearAllFieldErrors();
-          }
-        }
-        return;
-      }
-
-      // ----- Duration chips -----
-      const chip = target.closest<HTMLElement>('.duration-chip');
-      if (chip) {
-        const mins = Number(chip.dataset.minutes);
-        const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
-        const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
-        if (!startInput || !endInput) return;
-        if (!startInput.value) {
-          fieldError('start', t('capture.error.startFirst'));
-          return;
-        }
-        if (!Number.isFinite(mins)) return;
-        const [hh, mm] = startInput.value.split(':').map(Number);
-        if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
-        const totalMins = hh * 60 + mm + mins;
-        const endHh = Math.floor(totalMins / 60) % 24;
-        const endMm = ((totalMins % 60) + 60) % 60;
-        endInput.value = `${String(endHh).padStart(2, '0')}:${String(endMm).padStart(2, '0')}`;
-        fieldError('end', null);
-        return;
-      }
-
-      // ----- Category chips -----
-      const categoryChip = target.closest<HTMLElement>('.capture-subcat');
-      if (categoryChip) {
-        form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
-        categoryChip.classList.add('active');
-        return;
-      }
-
-      // ----- Planned / Unplanned toggle -----
-      const typeBtn = target.closest<HTMLElement>('.capture-toggle-btn');
-      if (typeBtn) {
-        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-        typeBtn.classList.add('active');
-        return;
-      }
-    });
-  }
-
-  if (feed) {
-    feed.addEventListener('click', (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (!getState) return;
-
-      const state = getState();
-      if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
-
-      const editBtn = target.closest<HTMLElement>('[data-role="edit"]');
-      if (editBtn) {
-        if (!form) return;
-        const idx = Number(editBtn.dataset.index);
-        if (!Number.isInteger(idx)) return;
-        const entry = state.reality[idx];
-        if (!entry) return;
-
-        const descInput = form.querySelector<HTMLInputElement>('[data-role="desc"]');
-        const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
-        const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
-
-        if (descInput) descInput.value = entry.description;
-        if (startInput) startInput.value = timestampToTimeInput(entry.startTimestamp);
-        if (endInput) endInput.value = timestampToTimeInput(entry.endTimestamp);
-
-        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-        const typeValue = entry.planned ? 'planned' : 'unplanned';
-        const typeBtn = form.querySelector<HTMLElement>(`[data-type-value="${typeValue}"]`);
-        if (typeBtn) typeBtn.classList.add('active');
-
-        form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
-        const chip = form.querySelector<HTMLElement>(
-          `.capture-subcat[data-subcat="${entry.category}"]`
+      } else if (kind === 'five-ago') {
+        startInput.value = minutesAgoInput(5);
+        clearAllFieldErrors();
+      } else if (kind === 'after-last') {
+        const dayReality = state.reality.filter(
+          (e) => e.dateKey === state.selectedDateKey
         );
-        if (chip) chip.classList.add('active');
+        const last = dayReality[dayReality.length - 1];
+        if (last) {
+          startInput.value = timestampToTimeInput(last.endTimestamp);
+          clearAllFieldErrors();
+        }
+      }
+      return;
+    }
 
-        form.dataset.editingIndex = String(idx);
-        setSubmitLabel('Update');
-        clearAllFieldErrors();
+    // ----- Duration chips -----
+    const chip = target.closest<HTMLElement>('.duration-chip');
+    if (chip) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      const mins = Number(chip.dataset.minutes);
+      const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
+      const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
+      if (!startInput || !endInput) return;
+      if (!startInput.value) {
+        fieldError('start', t('capture.error.startFirst'));
         return;
       }
+      if (!Number.isFinite(mins)) return;
+      const [hh, mm] = startInput.value.split(':').map(Number);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
+      const totalMins = hh * 60 + mm + mins;
+      const endHh = Math.floor(totalMins / 60) % 24;
+      const endMm = ((totalMins % 60) + 60) % 60;
+      endInput.value = `${String(endHh).padStart(2, '0')}:${String(endMm).padStart(2, '0')}`;
+      fieldError('end', null);
+      return;
+    }
 
-      const delBtn = target.closest<HTMLElement>('[data-role="delete"]');
-      if (delBtn) {
-        const idx = Number(delBtn.dataset.index);
-        if (!Number.isInteger(idx)) return;
-        const entry = state.reality[idx];
-        if (!entry) return;
+    // ----- Category chips -----
+    const categoryChip = target.closest<HTMLElement>('.capture-subcat');
+    if (categoryChip) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
+      categoryChip.classList.add('active');
+      return;
+    }
 
-        pendingUndo = { entry, index: idx };
-        dispatch({ type: 'DeleteRealityEntry', index: idx });
+    // ----- Planned / Unplanned toggle -----
+    const typeBtn = target.closest<HTMLElement>('.capture-toggle-btn');
+    if (typeBtn) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+      typeBtn.classList.add('active');
+      return;
+    }
 
-        showToast(t('toast.realityEntryDeleted'), {
-          action: {
-            label: t('common.undo'),
-            onClick: () => {
-              if (!pendingUndo) return;
-              dispatch({ type: 'AddRealityEntry', entry: pendingUndo.entry });
-              pendingUndo = null;
-            },
+    // ----- Feed: edit -----
+    const editBtn = target.closest<HTMLElement>('[data-role="edit"]');
+    if (editBtn) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      const idx = Number(editBtn.dataset.index);
+      if (!Number.isInteger(idx)) return;
+      const entry = state.reality[idx];
+      if (!entry) return;
+
+      const descInput = form.querySelector<HTMLInputElement>('[data-role="desc"]');
+      const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
+      const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
+
+      if (descInput) descInput.value = entry.description;
+      if (startInput) startInput.value = timestampToTimeInput(entry.startTimestamp);
+      if (endInput) endInput.value = timestampToTimeInput(entry.endTimestamp);
+
+      form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
+      const typeValue = entry.planned ? 'planned' : 'unplanned';
+      const typeBtnEl = form.querySelector<HTMLElement>(`[data-type-value="${typeValue}"]`);
+      if (typeBtnEl) typeBtnEl.classList.add('active');
+
+      form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
+      const chipEl = form.querySelector<HTMLElement>(
+        `.capture-subcat[data-subcat="${entry.category}"]`
+      );
+      if (chipEl) chipEl.classList.add('active');
+
+      form.dataset.editingIndex = String(idx);
+      setSubmitLabel('Update');
+      clearAllFieldErrors();
+      return;
+    }
+
+    // ----- Feed: delete -----
+    const delBtn = target.closest<HTMLElement>('[data-role="delete"]');
+    if (delBtn) {
+      const idx = Number(delBtn.dataset.index);
+      if (!Number.isInteger(idx)) return;
+      const entry = state.reality[idx];
+      if (!entry) return;
+
+      pendingUndo = { entry, index: idx };
+      dispatch({ type: 'DeleteRealityEntry', index: idx });
+
+      showToast(t('toast.realityEntryDeleted'), {
+        action: {
+          label: t('common.undo'),
+          onClick: () => {
+            if (!pendingUndo) return;
+            dispatch({ type: 'AddRealityEntry', entry: pendingUndo.entry });
+            pendingUndo = null;
           },
-        });
+        },
+      });
 
-        setTimeout(() => {
-          pendingUndo = null;
-        }, 3000);
-        return;
-      }
-    });
-  }
+      setTimeout(() => {
+        pendingUndo = null;
+      }, 3000);
+      return;
+    }
+  });
 }
