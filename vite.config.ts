@@ -50,7 +50,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: 'src/main.ts',
+        main: 'index.html',
         sw: 'src/sw.ts',
       },
       output: {
