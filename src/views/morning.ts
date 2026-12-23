@@ -5,7 +5,7 @@ import { TelegramBridge } from '../telegram/index';
 import { formatTimestamp } from '../domain/time';
 import { t } from '../i18n';
 import { computePlanCompleteness } from '../analytics/planCompleteness';
-import { renderRadialGauge } from '../charts/radialGauge';
+import { drawRadialGauge } from '../charts/radialGauge';
 
 /**
  * Formats minutes-from-anchor as a wall-clock HH:MM, wrapping past midnight
@@ -18,6 +18,12 @@ function formatAnchorMins(mins: number, dayStartHour: number): string {
   const hh = Math.floor(wrapped / 60);
   const mm = wrapped % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function toneForCompleteness(value: number): 'good' | 'warn' | 'bad' {
+  if (value >= 0.9) return 'good';
+  if (value >= 0.5) return 'warn';
+  return 'bad';
 }
 
 export function renderMorning(state: AppState, root?: HTMLElement): void {
@@ -46,9 +52,11 @@ export function renderMorning(state: AppState, root?: HTMLElement): void {
     gate.appendChild(title);
 
     const gaugeContainer = document.createElement('div');
-    renderRadialGauge(gaugeContainer, completeness.completeness, {
+    drawRadialGauge(gaugeContainer, {
+      value: completeness.completeness,
+      label: t('morning.gate.title'),
+      tone: toneForCompleteness(completeness.completeness),
       size: 96,
-      strokeWidth: 8,
     });
     gate.appendChild(gaugeContainer);
 
@@ -159,11 +167,6 @@ export function bindMorningEvents(
   dispatch: Store['dispatch'],
   navigate?: (view: string) => void
 ): void {
-  // `dispatch` is kept for signature compatibility; this view no longer
-  // dispatches ToggleCompletion (checkboxes removed). The reducer case is
-  // preserved in the store.
-  void dispatch;
-
   container.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -171,6 +174,7 @@ export function bindMorningEvents(
     const fillBtn = target.closest<HTMLElement>('[data-role="fill-plan"]');
     if (fillBtn) {
       TelegramBridge.hapticLight();
+      dispatch({ type: 'SetView', view: 'admin' });
       if (navigate) navigate('admin');
       return;
     }
@@ -178,6 +182,7 @@ export function bindMorningEvents(
     const goCaptureBtn = target.closest<HTMLElement>('[data-role="go-capture"]');
     if (goCaptureBtn) {
       TelegramBridge.hapticLight();
+      dispatch({ type: 'SetView', view: 'capture' });
       if (navigate) navigate('capture');
       return;
     }

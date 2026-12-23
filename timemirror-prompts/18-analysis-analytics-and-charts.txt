@@ -1,0 +1,6 @@
+NEW: the analysis*.ts and chart files listed in my original analysis-prompt.txt
+Apply that prompt's sections A and C-H for analytics and charts only, with these overrides:
+- Use linkedPlanBlockId and getExecution(); do not write another adherence formula.
+- Hours are clock hours from getUTC*; matching uses real timestamps so overnight blocks work.
+- Coverage-vs-adherence scatter uses planCoverage and planAdherence from summaries.
+- New reason chart colours are CSS classes, defined once per reason.

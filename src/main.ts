@@ -1,3 +1,4 @@
+// src/main.ts
 import './style.css';
 
 import { createStore } from './state/store';
@@ -6,10 +7,11 @@ import { renderCaptureZone, bindCaptureEvents } from './views/capture';
 import { renderNight, bindNightEvents } from './views/night';
 import { renderAdmin, bindAdminEvents } from './views/admin';
 import { TelegramBridge } from './telegram/index';
-import { buildDailySummary } from './analytics/dailySummary';
 import { renderDateBar, bindDateBarEvents } from './ui/dateBar';
-import { computePerformance } from './analytics/performance';
 import { renderAnalysis, bindAnalysisEvents } from './views/analysis';
+import { t } from './i18n/index';
+import { showToast } from './ui/toast';
+import { currentDayKey } from './domain/dayWindow';
 
 async function registerServiceWorker(): Promise<void> {
   if (!import.meta.env.PROD) return;
@@ -28,6 +30,7 @@ function applyThemeParams(): void {
     document.documentElement.style.setProperty(cssVar, value);
   }
 }
+
 
 document.addEventListener('DOMContentLoaded', async () => {
   const nav = document.getElementById('nav');
@@ -67,6 +70,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const store = createStore();
 
+  // ----- Discard stale timer -----
+  if (store.getState().activeTimer !== null) {
+    showToast(t('app.timerDiscarded'));
+    store.dispatch({ type: 'DiscardTimer' });
+  }
+
+  // ----- Selected date -----
+  const dayStartHour = store.getState().settings.dayStartHour;
+  store.dispatch({
+    type: 'SetSelectedDate',
+    dateKey: currentDayKey(dayStartHour),
+  });
+
   const roots = {
     morning: document.getElementById('view-morning'),
     capture: document.getElementById('view-capture'),
@@ -95,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateNativeControls(view);
   });
   if (roots.analysis) bindAnalysisEvents(roots.analysis, store.dispatch, store.getState);
-  if (dateBarContainer) bindDateBarEvents(dateBarContainer, store.dispatch);
+  if (dateBarContainer) bindDateBarEvents(dateBarContainer, store.dispatch, store.getState().settings.dayStartHour);
 
   function renderView(view: keyof typeof roots, state: ReturnType<typeof store.getState>): void {
     const root = roots[view];
@@ -175,67 +191,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     const view = button.dataset.view;
     if (!view) return;
 
-    const state = store.getState();
-    if (state.currentView === 'night' && view !== 'night') {
-      const dateKey = state.selectedDateKey;
-      const dayPlan = state.plan.filter((b) => b.dateKey === dateKey);
-      const dayReality = state.reality.filter((e) => e.dateKey === dateKey);
-      const summary = buildDailySummary(
-        dateKey,
-        dayPlan,
-        dayReality,
-        state.settings
-      );
-      store.dispatch({ type: 'AddSummary', summary });
-
-      // Compute and persist performance for the day being left.
-      const perf = computePerformance(
-        state.plan,
-        state.reality,
-        dateKey,
-        state.summaries
-      );
-      const coveredHours = (() => {
-        const [y, mo, d] = dateKey.split('-').map(Number);
-        const dayStart = Date.UTC(y, mo - 1, d, 0, 0, 0);
-        let covered = 0;
-        for (let h = 0; h < 24; h += 1) {
-          const hs = dayStart + h * 3_600_000;
-          const he = hs + 3_600_000;
-          const spans: Array<[number, number]> = [];
-          for (const e of dayReality) {
-            const s = Math.max(e.startTimestamp, hs);
-            const ee = Math.min(e.endTimestamp, he);
-            if (ee > s) spans.push([s, ee]);
-          }
-          if (spans.length === 0) continue;
-          spans.sort((a, b) => a[0] - b[0]);
-          const merged: Array<[number, number]> = [];
-          for (const [s, ee] of spans) {
-            const last = merged[merged.length - 1];
-            if (last && s <= last[1]) {
-              if (ee > last[1]) last[1] = ee;
-            } else {
-              merged.push([s, ee]);
-            }
-          }
-          const totalMins =
-            merged.reduce((sum, [s, ee]) => sum + (ee - s), 0) / 60_000;
-          if (totalMins >= 60) covered += 1;
-        }
-        return covered;
-      })();
-      store.dispatch({
-        type: 'SetPerformance',
-        dateKey,
-        score: perf.score,
-        captureCompleteness: coveredHours / 24,
-      });
-    }
-
     showView(view);
     store.dispatch({ type: 'SetView', view });
     updateNativeControls(view);
+  });
+
+  // ----- Nav labels via i18n -----
+  const NAV_LABELS: Record<string, Parameters<typeof t>[0]> = {
+    morning: 'app.nav.morning',
+    capture: 'app.nav.capture',
+    night: 'app.nav.night',
+    analysis: 'app.nav.analysis',
+    admin: 'app.nav.admin',
+  };
+
+  nav.querySelectorAll<HTMLElement>('[data-view]').forEach((button) => {
+    const view = button.dataset.view;
+    if (!view) return;
+    const key = NAV_LABELS[view];
+    if (!key) return;
+    const label = t(key);
+    if (label && label !== key) {
+      button.textContent = label;
+    }
   });
 
   const initialView = 'morning';

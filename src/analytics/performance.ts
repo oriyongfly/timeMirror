@@ -4,6 +4,8 @@ import type {
   RealityEntry,
   DailySummary,
 } from '../domain/types';
+import { getExecution } from './execution';
+import { computeCaptureHours } from './planCompleteness';
 
 export interface PerformanceComponents {
   planAdherence: number;       // 0..1
@@ -18,110 +20,70 @@ export interface PerformanceResult {
 }
 
 const WEIGHTS = {
-  planAdherence: 0.35,
+  planAdherence: 0.40,
   captureCompleteness: 0.25,
-  unplannedControl: 0.25,
+  unplannedControl: 0.20,
   consistency: 0.15,
 } as const;
 
-function entryOverlapMins(
-  entry: RealityEntry,
-  block: PlanBlock
-): number {
-  const bs = block.startTimestamp;
-  const be = block.startTimestamp + block.durationMins * 60_000;
-  const s = Math.max(entry.startTimestamp, bs);
-  const e = Math.min(entry.endTimestamp, be);
-  return Math.max(0, (e - s) / 60_000);
-}
+const MS_PER_MIN = 60_000;
 
-/** Computes the union of minutes covered by reality entries in a single hour. */
-function coverageInHour(
-  entries: RealityEntry[],
-  hourStart: number
-): number {
-  const hourEnd = hourStart + 3_600_000;
-  const spans: Array<[number, number]> = [];
-  for (const e of entries) {
-    const s = Math.max(e.startTimestamp, hourStart);
-    const eEnd = Math.min(e.endTimestamp, hourEnd);
-    if (eEnd > s) spans.push([s, eEnd]);
-  }
-  if (spans.length === 0) return 0;
-  spans.sort((a, b) => a[0] - b[0]);
-  const merged: Array<[number, number]> = [];
-  for (const [s, e] of spans) {
-    const last = merged[merged.length - 1];
-    if (last && s <= last[1]) {
-      if (e > last[1]) last[1] = e;
-    } else {
-      merged.push([s, e]);
-    }
-  }
-  return merged.reduce((sum, [s, e]) => sum + (e - s), 0) / 60_000;
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
 }
 
 export function computePerformance(
   plan: PlanBlock[],
   reality: RealityEntry[],
-  dayKey: string,
+  dateKey: string,
+  dayStartHour: number,
   summaries: DailySummary[]
 ): PerformanceResult {
-  const dayPlan = plan.filter((b) => b.dateKey === dayKey);
-  const dayReality = reality.filter((e) => e.dateKey === dayKey);
+  const dayPlan = plan.filter((b) => b.dateKey === dateKey);
+  const dayReality = reality.filter((e) => e.dateKey === dateKey);
 
-  // ----- planAdherence -----
-  const totalPlannedMins = dayPlan.reduce(
-    (sum, b) => sum + b.durationMins,
-    0
-  );
-  let matchingMins = 0;
-  if (totalPlannedMins > 0) {
-    for (const block of dayPlan) {
-      for (const entry of dayReality) {
-        const overlap = entryOverlapMins(entry, block);
-        if (overlap <= 0) continue;
-        const explicitlyLinked = entry.plannedBlockId === block.id;
-        const categoryMatch = entry.category === block.category;
-        if (explicitlyLinked || categoryMatch) {
-          matchingMins += Math.min(overlap, block.durationMins);
-        }
-      }
-    }
-  }
-  const planAdherence =
-    totalPlannedMins > 0
-      ? Math.min(1, matchingMins / totalPlannedMins)
-      : 0;
+  // ----- planAdherence: the single adherence definition -----
+  const planAdherence = getExecution(dayPlan, dayReality).adherence;
 
   // ----- captureCompleteness: full 60-min hours covered -----
-  const [y, mo, d] = dayKey.split('-').map(Number);
-  const dayStart = Date.UTC(y, mo - 1, d, 0, 0, 0);
-  let coveredHours = 0;
-  for (let h = 0; h < 24; h += 1) {
-    const hourStart = dayStart + h * 3_600_000;
-    const cov = coverageInHour(dayReality, hourStart);
-    if (cov >= 60) coveredHours += 1;
-  }
-  const captureCompleteness = coveredHours / 24;
+  const captureCompleteness = computeCaptureHours(
+    dayReality,
+    dateKey,
+    dayStartHour
+  ).completeness;
 
   // ----- unplannedControl -----
-  // Exclude MUST entries from the penalty (they were unavoidable).
+  // Sleep is neither waking time nor a loss. MUST entries are unavoidable.
+  let sleepMins = 0;
+  for (const entry of dayReality) {
+    if (entry.category === 'sleep') {
+      sleepMins += (entry.endTimestamp - entry.startTimestamp) / MS_PER_MIN;
+    }
+  }
+
   let unplannedMins = 0;
   for (const entry of dayReality) {
-    if (entry.planned) continue;
+    if (entry.category === 'sleep') continue;
+    if (entry.planned !== false) continue;
     if (entry.must === true) continue;
-    unplannedMins += (entry.endTimestamp - entry.startTimestamp) / 60_000;
+    unplannedMins += (entry.endTimestamp - entry.startTimestamp) / MS_PER_MIN;
   }
-  const wakingMins = Math.max(1, 16 * 60); // 16h awake baseline
-  const unplannedControl = Math.max(
-    0,
-    Math.min(1, 1 - unplannedMins / wakingMins)
-  );
 
-  // ----- consistency: previous 7 days' stored scores -----
+  const wakingBaselineMins = Math.max(1, 1440 - sleepMins);
+  const unplannedControl = clamp01(1 - unplannedMins / wakingBaselineMins);
+
+  // ----- consistency -----
+  const base =
+    (100 *
+      (WEIGHTS.planAdherence * planAdherence +
+        WEIGHTS.captureCompleteness * captureCompleteness +
+        WEIGHTS.unplannedControl * unplannedControl)) /
+    (WEIGHTS.planAdherence +
+      WEIGHTS.captureCompleteness +
+      WEIGHTS.unplannedControl);
+
   const priorScores: number[] = [];
-  const [py, pm, pd] = dayKey.split('-').map(Number);
+  const [py, pm, pd] = dateKey.split('-').map(Number);
   const anchorMs = Date.UTC(py, pm - 1, pd);
   for (let offset = 1; offset <= 7; offset += 1) {
     const dt = new Date(anchorMs - offset * 86_400_000);
@@ -133,27 +95,29 @@ export function computePerformance(
       priorScores.push(s.performanceScore);
     }
   }
-  const consistency =
-    priorScores.length >= 2
-      ? Math.max(
-          0,
-          Math.min(
-            1,
-            priorScores.reduce((a, b) => a + b, 0) / priorScores.length / 100
-          )
-        )
-      : 0.5;
+
+  let consistency: number;
+  if (priorScores.length < 2) {
+    consistency = 0.5;
+  } else {
+    const avg7 =
+      priorScores.reduce((a, b) => a + b, 0) / priorScores.length;
+    if (avg7 === 0) {
+      consistency = 0.5;
+    } else {
+      consistency = 1 - clamp01(Math.abs(base - avg7) / avg7);
+    }
+  }
 
   // ----- Weighted sum -----
-  const score =
-    (planAdherence * WEIGHTS.planAdherence +
-      captureCompleteness * WEIGHTS.captureCompleteness +
-      unplannedControl * WEIGHTS.unplannedControl +
-      consistency * WEIGHTS.consistency) *
-    100;
+  const weighted =
+    WEIGHTS.planAdherence * planAdherence +
+    WEIGHTS.captureCompleteness * captureCompleteness +
+    WEIGHTS.unplannedControl * unplannedControl +
+    WEIGHTS.consistency * consistency;
 
   return {
-    score: Math.max(0, Math.min(100, Math.round(score))),
+    score: Math.round(100 * clamp01(weighted)),
     components: {
       planAdherence,
       captureCompleteness,

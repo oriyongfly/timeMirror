@@ -29,9 +29,12 @@ export function shiftDateKey(key: string, deltaDays: number): string {
   return `${y}-${m}-${d}`;
 }
 
-/** True when the key is strictly before today's local key. Invalid keys return false. */
-export function isPastKey(key: string): boolean {
+/**
+ * True when the key is strictly before the reference day key.
+ * `referenceKey` defaults to today's local key. Invalid keys return false.
+ */
+export function isPastKey(key: string, referenceKey?: string): boolean {
   const ms = parseKey(key);
   if (Number.isNaN(ms)) return false;
-  return ms < parseKey(todayKey());
+  return ms < parseKey(referenceKey ?? todayKey());
 }

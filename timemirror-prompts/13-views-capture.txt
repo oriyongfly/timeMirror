@@ -1,0 +1,12 @@
+FILE: src/views/capture.ts
+Apply my original capture-prompt.txt, with these overrides:
+- Use linkedPlanBlockId, not plannedBlockId. planned = linkedPlanBlockId is set.
+- Import VALID_CATEGORIES from domain/categories.
+- Build timestamps with rangeToTimestamps() so 22:00-06:00 works; the error shows only when the range
+  leaves the day window. +N duration chips must work across midnight.
+- "Now", "5 min ago": local wall clock (nowAsWallClockMs), not getUTCHours of Date.now().
+- "After last" uses the latest endTimestamp of the day, not the last added entry.
+- Edit must use UpdateRealityEntry and start from {...original}, so unplannedReason and note survive.
+  If the entry becomes planned or MUST, clear them.
+- Feed groups are ordered by startTimestamp (so 23:00 comes before 01:00).
+- Attach the picker's 'change' listener once in bindCaptureEvents, never inside render.

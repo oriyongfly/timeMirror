@@ -1,5 +1,5 @@
 // src/charts/executionDonut.ts
-import type { ExecutionBreakdown } from '../analytics/execution';
+import type { ExecutionResult } from '../analytics/execution';
 
 const COLORS = {
   executed: '#2e7d32',
@@ -9,10 +9,19 @@ const COLORS = {
 
 export function drawExecutionDonut(
   container: HTMLElement,
-  breakdown: ExecutionBreakdown
+  breakdown: ExecutionResult
 ): void {
-  const total =
-    breakdown.executedMins + breakdown.partialMins + breakdown.missedMins;
+  // Derive executed / partial / missed minute totals from blocks.
+  let executedMins = 0;
+  let partialMins = 0;
+  let missedMins = 0;
+  for (const block of breakdown.blocks) {
+    if (block.status === 'executed') executedMins += block.coveredMins;
+    else if (block.status === 'partial') partialMins += block.coveredMins;
+    else missedMins += Math.max(0, block.coveredMins);
+  }
+
+  const total = executedMins + partialMins + missedMins;
 
   if (total <= 0) {
     const empty = document.createElement('p');
@@ -42,9 +51,9 @@ export function drawExecutionDonut(
     mins: number;
     color: string;
   }> = [
-    { label: 'Executed', mins: breakdown.executedMins, color: COLORS.executed },
-    { label: 'Partial', mins: breakdown.partialMins, color: COLORS.partial },
-    { label: 'Missed', mins: breakdown.missedMins, color: COLORS.missed },
+    { label: 'Executed', mins: executedMins, color: COLORS.executed },
+    { label: 'Partial', mins: partialMins, color: COLORS.partial },
+    { label: 'Missed', mins: missedMins, color: COLORS.missed },
   ];
 
   let offset = 0;
@@ -78,7 +87,7 @@ export function drawExecutionDonut(
     offset += dash;
   }
 
-  const pct = Math.round((breakdown.executedMins / total) * 100);
+  const pct = Math.round((executedMins / total) * 100);
   const text = document.createElementNS(ns, 'text');
   text.setAttribute('x', String(cx));
   text.setAttribute('y', String(cy));

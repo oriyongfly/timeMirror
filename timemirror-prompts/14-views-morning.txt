@@ -1,0 +1,7 @@
+FILE: src/views/morning.ts
+Apply my original Morning-prompt.txt, with these overrides:
+- planCompleteness and radialGauge already exist; import them. Do not create them.
+- Treat complete as coveredMinutes >= 1440.
+- Buttons only dispatch SetView ('admin' or 'capture'). main.ts switches the screen.
+- bindMorningEvents(container, dispatch): one delegated click listener.
+- Delete the old morning.* key only if nothing else references it.

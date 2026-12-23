@@ -127,7 +127,6 @@ function startOfDayMs(ms: number): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
-
 /* ------------------------------------------------------------------ */
 /* 5. Context Switches                                                 */
 /* ------------------------------------------------------------------ */

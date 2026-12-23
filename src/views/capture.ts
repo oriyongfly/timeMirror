@@ -6,45 +6,32 @@ import { isPastKey } from '../domain/dates';
 import { showToast } from '../ui/toast';
 import { TelegramBridge } from '../telegram/index';
 import { t } from '../i18n';
-
-const VALID_CATEGORIES = [
-  'deep-work', 'emails', 'meetings', 'admin', 'planning',
-  'exercise', 'social', 'notifications', 'lunch', 'break',
-  'learning', 'other',
-] as const;
+import { VALID_CATEGORIES } from '../domain/categories';
+import {
+  rangeToTimestamps,
+  wallTimeToTimestamp,
+  nowAsWallClockMs,
+  currentDayKey,
+} from '../domain/dayWindow';
 
 const DURATION_CHIPS = [5, 10, 15, 30, 60] as const;
 
-// Timer interval, clearTimerInterval, and formatElapsed were removed with the
-// timer UI. pendingUndo is preserved for the undo toast.
 let pendingUndo: { entry: RealityEntry; index: number } | null = null;
-
-function timeInputToTimestamp(dateKey: string, timeValue: string): number {
-  const [hh, mm] = timeValue.split(':').map(Number);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
-    throw new Error(`Invalid time: "${timeValue}"`);
-  }
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  return new Date(y, mo - 1, d, hh, mm, 0).getTime();
-}
 
 function timestampToTimeInput(ts: number): string {
   const d = new Date(ts);
-  const hh = d.getHours();
-  const mm = d.getMinutes();
+  const hh = d.getUTCHours();
+  const mm = d.getUTCMinutes();
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
 function currentTimeInput(): string {
-  return timestampToTimeInput(Date.now());
+  return timestampToTimeInput(nowAsWallClockMs());
 }
 
 function minutesAgoInput(mins: number): string {
-  const now = new Date();
-  const totalMins = now.getHours() * 60 + now.getMinutes();
-  const target = totalMins - mins;
-  if (target < 0) return '00:00';
-  return `${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}`;
+  const targetMs = nowAsWallClockMs() - mins * 60_000;
+  return timestampToTimeInput(targetMs);
 }
 
 function newId(): string {
@@ -67,7 +54,9 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   container.textContent = '';
 
   const selected = state.selectedDateKey;
-  const readOnly = isPastKey(selected) && !state.editOverride;
+  const readOnly =
+    isPastKey(selected, currentDayKey(state.settings.dayStartHour)) &&
+    !state.editOverride;
   const reality = state.reality.filter((e) => e.dateKey === selected);
 
   // ----- Form (no timer section) -----
@@ -191,7 +180,7 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   form.appendChild(chipsRow);
   form.appendChild(durationBadge);
 
-  // ----- Planned picker (replaces the planned/unplanned toggle) -----
+  // ----- Planned picker -----
   const pickerField = document.createElement('div');
   pickerField.className = 'capture-form-field capture-planned-picker-field';
 
@@ -310,7 +299,6 @@ interface HourGroup {
 function groupByHour(state: AppState): HourGroup[] {
   const buckets = new Map<number, HourGroup>();
 
-  // Use global index so dispatch actions target the right item.
   const indexed = state.reality
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => entry.dateKey === state.selectedDateKey);
@@ -440,9 +428,6 @@ export function bindCaptureEvents(
   dispatch: Store['dispatch'],
   getState?: () => AppState
 ): void {
-  // Single delegated click listener on the container. All queries happen at
-  // event time against the live DOM, so re-renders never orphan listeners.
-
   function fieldError(role: 'desc' | 'start' | 'end', msg: string | null): void {
     const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
     const el = form?.querySelector<HTMLElement>(`[data-role="error-${role}"]`);
@@ -490,7 +475,13 @@ export function bindCaptureEvents(
     if (!getState) return;
 
     const state = getState();
-    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+    if (
+      isPastKey(
+        state.selectedDateKey,
+        currentDayKey(state.settings.dayStartHour)
+      ) &&
+      !state.editOverride
+    ) return;
 
     // ----- MUST toggle -----
     const mustBtn = target.closest<HTMLElement>('[data-role="must-toggle"]');
@@ -499,7 +490,6 @@ export function bindCaptureEvents(
       if (!form) return;
       const picker = form.querySelector<HTMLSelectElement>('[data-role="planned-picker"]');
       if (picker && picker.value !== '') {
-        // Button is disabled in this state; do nothing defensively.
         return;
       }
       const isOn = form.dataset.must === 'true';
@@ -527,11 +517,11 @@ export function bindCaptureEvents(
       const category = selectedCategory?.dataset.subcat ?? 'other';
 
       const pickerValue = picker?.value ?? '';
-      const plannedBlockId = pickerValue === '' ? null : pickerValue;
-      const planned = plannedBlockId !== null;
+      const linkedPlanBlockId = pickerValue === '' ? undefined : pickerValue;
+      const planned = linkedPlanBlockId !== undefined;
       const mustActive = form.dataset.must === 'true';
 
-      if (mustActive && plannedBlockId !== null) {
+      if (mustActive && linkedPlanBlockId !== undefined) {
         fieldError('desc', t('capture.error.mustOnlyUnplanned'));
         return;
       }
@@ -553,22 +543,21 @@ export function bindCaptureEvents(
       if (hasError) return;
 
       const dateKey = state.selectedDateKey;
+      const dayStartHour = state.settings.dayStartHour;
 
-      let startTimestamp: number;
-      let endTimestamp: number;
-      try {
-        startTimestamp = timeInputToTimestamp(dateKey, startValue);
-        endTimestamp = timeInputToTimestamp(dateKey, endValue);
-      } catch {
-        fieldError('start', t('capture.error.timeFormat'));
+      const range = rangeToTimestamps(dateKey, startValue, endValue, dayStartHour);
+      if (range === null) {
+        fieldError('end', t('capture.error.outOfDayWindow'));
         return;
       }
-      if (endTimestamp <= startTimestamp) {
+      if (range.endMs <= range.startMs) {
         fieldError('end', t('capture.error.endAfterStart'));
         return;
       }
 
-      const must = mustActive && plannedBlockId === null;
+      const startTimestamp = range.startMs;
+      const endTimestamp = range.endMs;
+      const must = mustActive && linkedPlanBlockId === undefined;
 
       const editingIdxRaw = form.dataset.editingIndex;
 
@@ -578,19 +567,23 @@ export function bindCaptureEvents(
 
         if (Number.isInteger(editingIdx) && original !== undefined) {
           const updated: RealityEntry = {
-            id: original.id,
+            ...original,
             dateKey,
             startTimestamp,
             endTimestamp,
             description: descValue,
-            planned,
             category,
-            plannedBlockId,
+            linkedPlanBlockId,
+            planned,
             must,
-            source: original.source,
           };
-          dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
-          dispatch({ type: 'AddRealityEntry', entry: updated });
+
+          if (planned || must === true) {
+            updated.unplannedReason = undefined;
+            updated.unplannedReasonNote = undefined;
+          }
+
+          dispatch({ type: 'UpdateRealityEntry', index: editingIdx, entry: updated });
           TelegramBridge.hapticLight();
         } else {
           const entry: RealityEntry = {
@@ -601,7 +594,7 @@ export function bindCaptureEvents(
             description: descValue,
             planned,
             category,
-            plannedBlockId,
+            linkedPlanBlockId,
             must,
             source: 'manual',
           };
@@ -620,7 +613,7 @@ export function bindCaptureEvents(
           description: descValue,
           planned,
           category,
-          plannedBlockId,
+          linkedPlanBlockId,
           must,
           source: 'manual',
         };
@@ -628,7 +621,6 @@ export function bindCaptureEvents(
         TelegramBridge.hapticLight();
       }
 
-      // Reset form state after a successful log.
       form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
       if (picker) picker.value = '';
       delete form.dataset.autoDesc;
@@ -655,11 +647,12 @@ export function bindCaptureEvents(
         const dayReality = state.reality.filter(
           (e) => e.dateKey === state.selectedDateKey
         );
-        const last = dayReality[dayReality.length - 1];
-        if (last) {
-          startInput.value = timestampToTimeInput(last.endTimestamp);
-          clearAllFieldErrors();
-        }
+        if (dayReality.length === 0) return;
+        const last = dayReality.reduce((best, e) =>
+          e.endTimestamp > best.endTimestamp ? e : best
+        );
+        startInput.value = timestampToTimeInput(last.endTimestamp);
+        clearAllFieldErrors();
       }
       return;
     }
@@ -678,12 +671,20 @@ export function bindCaptureEvents(
         return;
       }
       if (!Number.isFinite(mins)) return;
-      const [hh, mm] = startInput.value.split(':').map(Number);
-      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
-      const totalMins = hh * 60 + mm + mins;
-      const endHh = Math.floor(totalMins / 60) % 24;
-      const endMm = ((totalMins % 60) + 60) % 60;
-      endInput.value = `${String(endHh).padStart(2, '0')}:${String(endMm).padStart(2, '0')}`;
+
+      const dateKey = state.selectedDateKey;
+      const dayStartHour = state.settings.dayStartHour;
+
+      let startMs: number;
+      try {
+        startMs = wallTimeToTimestamp(dateKey, startInput.value, dayStartHour);
+      } catch {
+        fieldError('start', t('capture.error.timeFormat'));
+        return;
+      }
+
+      const endMs = startMs + mins * 60_000;
+      endInput.value = timestampToTimeInput(endMs);
       fieldError('end', null);
       return;
     }
@@ -723,11 +724,10 @@ export function bindCaptureEvents(
       );
       if (chipEl) chipEl.classList.add('active');
 
-      const linkedId = entry.plannedBlockId ?? '';
+      const linkedId = entry.linkedPlanBlockId ?? '';
       if (picker) {
         picker.value = linkedId;
         if (picker.value !== linkedId) {
-          // The referenced block no longer exists; fall back to "".
           picker.value = '';
         }
       }
@@ -778,7 +778,13 @@ export function bindCaptureEvents(
     if (!getState) return;
 
     const state = getState();
-    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+    if (
+      isPastKey(
+        state.selectedDateKey,
+        currentDayKey(state.settings.dayStartHour)
+      ) &&
+      !state.editOverride
+    ) return;
 
     const picker = target as HTMLSelectElement;
     const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
@@ -790,7 +796,6 @@ export function bindCaptureEvents(
       const block = state.plan.find((b) => b.id === picker.value);
       if (!block) return;
 
-      // Prefill description if empty or still auto-filled from a prior pick.
       if (descInput) {
         const autoDesc = form.dataset.autoDesc;
         if (descInput.value.trim() === '' || descInput.value === autoDesc) {
@@ -799,17 +804,14 @@ export function bindCaptureEvents(
         }
       }
 
-      // Activate the matching category chip.
       form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
       const chipEl = form.querySelector<HTMLElement>(
         `.capture-subcat[data-subcat="${block.category}"]`
       );
       if (chipEl) chipEl.classList.add('active');
 
-      // MUST cannot apply to a planned entry.
       setMustButtonState(form, false, true);
     } else {
-      // Cleared the picker.
       if (descInput) {
         const autoDesc = form.dataset.autoDesc;
         if (autoDesc !== undefined && descInput.value === autoDesc) {

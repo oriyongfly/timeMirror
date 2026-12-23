@@ -4,6 +4,7 @@ import type { AppAction } from '../state/store';
 import { t } from '../i18n';
 import { filterPlanByRange, filterRealityByRange, sampleSizeBadge } from '../analytics/analysisRange';
 import { hourlyAdherence } from '../analytics/analysisHourly';
+import { getExecution } from '../analytics/execution';
 import { reasonByHour, reasonTotals } from '../analytics/analysisReasons';
 import { reasonWeeklyShare } from '../analytics/analysisDrift';
 import { getTopLeakHours, getTopLeakReasons } from '../analytics/analysisLeaks';
@@ -46,33 +47,45 @@ function applyPreset(preset: '7d' | '30d' | '90d' | 'all', anchorKey: string): v
   activeRange.fromKey = shiftDays(anchorKey, -(days - 1));
 }
 
-function overallAdherence(
+function rangeAdherence(
   state: AppState,
   fromKey: string,
   toKey: string
 ): number | null {
   const plan = filterPlanByRange(state.plan, fromKey, toKey);
   const reality = filterRealityByRange(state.reality, fromKey, toKey);
-  const plannedMins = plan.reduce((s, b) => s + b.durationMins, 0);
-  if (plannedMins === 0) return null;
-  let executed = 0;
+
+  const planByDate = new Map<string, typeof plan>();
   for (const block of plan) {
-    for (const entry of reality) {
-      if (entry.dateKey !== block.dateKey) continue;
-      const overlapStart = Math.max(entry.startTimestamp, block.startTimestamp);
-      const overlapEnd = Math.min(
-        entry.endTimestamp,
-        block.startTimestamp + block.durationMins * 60_000
-      );
-      if (overlapEnd > overlapStart && entry.category === block.category) {
-        executed += Math.min(
-          (overlapEnd - overlapStart) / 60_000,
-          block.durationMins
-        );
-      }
+    let list = planByDate.get(block.dateKey);
+    if (!list) {
+      list = [];
+      planByDate.set(block.dateKey, list);
     }
+    list.push(block);
   }
-  return Math.min(1, executed / plannedMins);
+
+  const realityByDate = new Map<string, typeof reality>();
+  for (const entry of reality) {
+    let list = realityByDate.get(entry.dateKey);
+    if (!list) {
+      list = [];
+      realityByDate.set(entry.dateKey, list);
+    }
+    list.push(entry);
+  }
+
+  let totalPlanned = 0;
+  let totalExecuted = 0;
+  for (const [dateKey, dayPlan] of planByDate) {
+    const dayReality = realityByDate.get(dateKey) ?? [];
+    const exec = getExecution(dayPlan, dayReality);
+    totalPlanned += exec.plannedMins;
+    totalExecuted += exec.executedMins;
+  }
+
+  if (totalPlanned === 0) return null;
+  return Math.min(1, Math.max(0, totalExecuted / totalPlanned));
 }
 
 export function renderAnalysis(state: AppState, root?: HTMLElement): void {
@@ -139,7 +152,7 @@ export function renderAnalysis(state: AppState, root?: HTMLElement): void {
   // ----- Headline -----
   const headlineSection = document.createElement('section');
   headlineSection.className = 'analysis-headline';
-  const adherence = overallAdherence(state, activeRange.fromKey, activeRange.toKey);
+  const adherence = rangeAdherence(state, activeRange.fromKey, activeRange.toKey);
   const headlineLabel = document.createElement('p');
   headlineLabel.textContent = t('analysis.headline.adherence');
   headlineSection.appendChild(headlineLabel);

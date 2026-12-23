@@ -1,4 +1,5 @@
-﻿import type { PlanBlock, RealityEntry } from '../domain/types';
+﻿// src/analytics/verdict.ts
+import type { PlanBlock, RealityEntry } from '../domain/types';
 import { getCategoryBreakdown } from './categories';
 import { getDayStats } from './stats';
 import { linkEntriesToBlocks, computeBlockExecutionMap } from './linking';
@@ -19,6 +20,7 @@ export interface NightData {
   distractionCost: number;
   longestFocusRun: number;
   planAdherence: number;
+  productivePlannedMins: number;
 }
 
 export interface VerdictResult {
@@ -29,16 +31,17 @@ export interface VerdictResult {
 }
 
 const MIN_MS = 60_000;
-const DAY_START_HOUR = 8;
+const DEFAULT_DAY_START_HOUR = 8;
 
-function dayStartMs(dateKey: string): number {
+function dayStartMs(dateKey: string, dayStartHour: number): number {
   const [y, m, d] = dateKey.split('-').map(Number);
-  return Date.UTC(y, m - 1, d, DAY_START_HOUR, 0, 0);
+  return Date.UTC(y, m - 1, d, dayStartHour, 0, 0);
 }
 
 export function buildNightData(
   plan: PlanBlock[],
-  reality: RealityEntry[]
+  reality: RealityEntry[],
+  dayStartHour: number = DEFAULT_DAY_START_HOUR
 ): NightData {
   // Link reality entries to plan blocks first; everything below uses the
   // linked array so per-block execution and category breakdowns agree.
@@ -46,7 +49,7 @@ export function buildNightData(
 
   const stats = getDayStats(plan, linkedReality, []);
   const breakdown = getCategoryBreakdown(linkedReality);
-    const longestFocusRun = computeLongestFocusRun(linkedReality);
+  const longestFocusRun = computeLongestFocusRun(linkedReality);
   const planAdherence = computePlanAdherence(plan, linkedReality);
 
   // Mean execution across all plan blocks. 0 when there is no plan, 0 when
@@ -79,11 +82,12 @@ export function buildNightData(
     }
   }
 
-  // Bucket planned entries by the local hour-of-day (derived from dateKey + base).
+  // Bucket planned entries by hour-of-day relative to dayStartHour.
   const hourBuckets = new Map<number, number>();
   for (const entry of linkedReality) {
     if (!entry.planned) continue;
-    const startMins = (entry.startTimestamp - dayStartMs(entry.dateKey)) / MIN_MS;
+    const startMins =
+      (entry.startTimestamp - dayStartMs(entry.dateKey, dayStartHour)) / MIN_MS;
     const hour = Math.floor(startMins / 60);
     const mins = (entry.endTimestamp - entry.startTimestamp) / MIN_MS;
     hourBuckets.set(hour, (hourBuckets.get(hour) ?? 0) + mins);
@@ -94,7 +98,7 @@ export function buildNightData(
   for (const [hour, mins] of hourBuckets.entries()) {
     if (mins > maxHourMins) {
       maxHourMins = mins;
-      const absoluteHour = DAY_START_HOUR + hour;
+      const absoluteHour = dayStartHour + hour;
       const hour12 = ((absoluteHour + 11) % 12) + 1;
       const period = absoluteHour < 12 ? 'AM' : 'PM';
       mostProductiveHour = `${hour12}:00 ${period}`;
@@ -108,6 +112,10 @@ export function buildNightData(
       0
     );
 
+  const productivePlannedMins = plan
+    .filter((b) => b.category !== 'sleep' && b.category !== 'break')
+    .reduce((sum, b) => sum + b.durationMins, 0);
+
   return {
     totalPlannedMins: stats.totalPlannedMins,
     totalRealityMins: stats.totalRealityMins,
@@ -120,6 +128,7 @@ export function buildNightData(
     distractionCost: unplannedMins,
     longestFocusRun,
     planAdherence,
+    productivePlannedMins,
   };
 }
 
@@ -135,7 +144,6 @@ export function generateVerdict(
   const primary = rules[0];
   const secondary = rules[1];
   const third = rules[2];
-  // The positive finding is always the last rule returned by applyRules.
   const positive = rules[rules.length - 1];
 
   const plannedLine = primary

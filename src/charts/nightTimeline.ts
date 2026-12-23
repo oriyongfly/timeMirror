@@ -101,7 +101,7 @@ export function drawNightTimeline(
 
   const hasMatchingReality = (block: PlanBlock): boolean => {
     for (const entry of reality) {
-      if (entry.plannedBlockId === block.id) return true;
+      if (entry.linkedPlanBlockId === block.id) return true;
       const overlaps =
         entry.startTimestamp <
           block.startTimestamp + block.durationMins * 60_000 &&
@@ -140,7 +140,7 @@ export function drawNightTimeline(
     const w = widthFor(entry.endTimestamp, dayBase);
     const matchedPlan = plan.find(
       (b) =>
-        entry.plannedBlockId === b.id ||
+        entry.linkedPlanBlockId === b.id ||
         (entry.category === b.category &&
           entry.startTimestamp <
             b.startTimestamp + b.durationMins * 60_000 &&

@@ -1,15 +1,13 @@
 // src/charts/reasonHeatmap.ts
 import type { ReasonByHourRow } from '../analytics/analysisReasons';
 
-const SCALE = ['rgba(255,255,255,0.06)', '#1b5e2033', '#43a04766', '#43a047', '#1b5e20'];
-
-function colorFor(value: number, max: number): string {
-  if (value <= 0) return SCALE[0];
+function heatClass(value: number, max: number): string {
+  if (value <= 0) return 'reason-heat--0';
   const idx = Math.min(
-    SCALE.length - 1,
-    Math.max(1, Math.ceil((value / max) * (SCALE.length - 1)))
+    4,
+    Math.max(1, Math.ceil((value / max) * 4))
   );
-  return SCALE[idx];
+  return `reason-heat--${idx}`;
 }
 
 export function drawReasonHeatmap(
@@ -105,7 +103,7 @@ export function drawReasonHeatmap(
       rect.setAttribute('y', String(headerH + ri * cellH));
       rect.setAttribute('width', String(cellW - 1));
       rect.setAttribute('height', String(cellH - 1));
-      rect.setAttribute('fill', colorFor(value, maxVal));
+      rect.setAttribute('class', heatClass(value, maxVal));
       const title = document.createElementNS(ns, 'title');
       title.textContent = `${reason} @ ${String(h).padStart(2, '0')}:00 — ${cell?.count ?? 0} entries, ${cell?.minutes ?? 0} mins`;
       rect.appendChild(title);

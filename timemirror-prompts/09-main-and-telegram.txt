@@ -1,0 +1,13 @@
+FILES: src/main.ts, src/telegram/index.ts
+- The store subscriber becomes the only place that switches screens: on each state change call
+  showView(state.currentView) (active section, body class, nav highlight), render, native controls.
+  Nav click and Back button only dispatch SetView. This makes any view able to navigate.
+- Remove the "AddSummary when leaving Night" block (the store does it now).
+- Still start on 'morning'. Select currentDayKey(dayStartHour) at startup.
+- If a stored activeTimer exists, dispatch DiscardTimer once, after showing a toast that says so
+  (the timer UI is being removed). 
+- telegram/index.ts: showMainButton/showBackButton must remove the previous handler with
+  offClick(previousHandler) before adding a new one, so taps fire once.
+- Set nav button labels with t('app.nav.*') and render the brand, badge and privacy note with
+  t('app.brand'), t('app.badge'), t('app.privacyNote') (fixes the failing catalog test).
+Add a test: dispatching SetView shows the matching section.

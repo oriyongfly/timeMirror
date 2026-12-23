@@ -41,8 +41,8 @@ export function formatTimestamp(ts: number, format: '12h' | '24h'): string {
     return '—';
   }
   const d = new Date(ts);
-  const h24 = d.getHours();
-  const m = d.getMinutes();
+  const h24 = d.getUTCHours();
+  const m = d.getUTCMinutes();
 
   if (format === '24h') {
     return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

@@ -1,0 +1,3 @@
+NEW FILE: src/charts/radialGauge.ts
+drawRadialGauge(container, {value 0..1, label, caption?, tone?: 'good'|'warn'|'bad'|'neutral', size?})
+SVG, role="img" with aria-label, colours only through CSS classes, no hard-coded text.

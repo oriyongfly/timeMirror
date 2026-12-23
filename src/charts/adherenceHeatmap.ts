@@ -3,12 +3,14 @@ import type { HourlyAdherenceCell } from '../analytics/analysisHourly';
 
 const LOW_CONFIDENCE_THRESHOLD = 5;
 
-function colorFor(adherence: number | null): string {
-  if (adherence === null) return 'rgba(255,255,255,0.08)';
-  if (adherence <= 0.01) return '#c62828';
-  if (adherence <= 0.25) return '#f9a825';
-  if (adherence <= 0.75) return '#9ccc65';
-  return '#2e7d32';
+function classFor(adherence: number | null, lowConf: boolean): string {
+  let base: string;
+  if (adherence === null) base = 'adh-null';
+  else if (adherence <= 0.01) base = 'adh-bad';
+  else if (adherence <= 0.25) base = 'adh-low';
+  else if (adherence <= 0.75) base = 'adh-mid';
+  else base = 'adh-good';
+  return lowConf ? `${base} adh-low-conf` : base;
 }
 
 export function drawAdherenceHeatmap(
@@ -39,7 +41,7 @@ export function drawAdherenceHeatmap(
   svg.style.maxWidth = '100%';
   svg.style.height = 'auto';
 
-  // Defs: hatch pattern for low-confidence cells
+  // Defs: hatch pattern for low-confidence cells (referenced via CSS class).
   const defs = document.createElementNS(ns, 'defs');
   const pattern = document.createElementNS(ns, 'pattern');
   pattern.setAttribute('id', 'low-conf-hatch');
@@ -102,11 +104,12 @@ export function drawAdherenceHeatmap(
       rect.setAttribute('y', String(headerH + h * cellH));
       rect.setAttribute('width', String(cellW - 1));
       rect.setAttribute('height', String(cellH - 1));
-      rect.setAttribute('fill', colorFor(adherence));
-      if (lowConf && cell) {
-        rect.setAttribute('fill-opacity', '0.5');
-        rect.setAttribute('stroke', 'url(#low-conf-hatch)');
-      }
+      rect.setAttribute(
+        'class',
+        cell
+          ? classFor(adherence, lowConf)
+          : classFor(null, false)
+      );
 
       const title = document.createElementNS(ns, 'title');
       const adhText =

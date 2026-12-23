@@ -35,7 +35,6 @@ export interface RealityEntry {
   planned: boolean;
   category: string;
   linkedPlanBlockId?: string;
-  plannedBlockId?: string | null;
   must?: boolean;
   unplannedReason?: UnplannedReason;
   unplannedReasonNote?: string;
@@ -108,8 +107,16 @@ export interface DailySummary {
   highestFailureHour: number | null;
   totalPlannedMins: number;
   totalRealityMins: number;
+  planCoverage?: number;
+  planAdherence?: number;
   performanceScore?: number;
   captureCompleteness?: number;
+  performanceComponents?: {
+    planAdherence: number;
+    captureCompleteness: number;
+    unplannedControl: number;
+    consistency: number;
+  };
 }
 
 export type ExperimentMetric =

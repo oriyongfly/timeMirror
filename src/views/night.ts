@@ -19,9 +19,10 @@ import { generateShareCard, shareOrDownload } from '../charts/shareCard';
 import { showToast } from '../ui/toast';
 import { t } from '../i18n';
 import type { Messages } from '../i18n';
-import { renderRadialGauge } from '../charts/radialGauge';
+import { drawRadialGauge } from '../charts/radialGauge';
 import { computePerformance } from '../analytics/performance';
-import { getExecutionBreakdown } from '../analytics/execution';
+import { getExecution } from '../analytics/execution';
+import { computeCaptureHours } from '../analytics/planCompleteness';
 import {
   getUnplannedReasonBreakdown,
   getTopLeaks,
@@ -44,37 +45,6 @@ const UNPLANNED_REASONS: UnplannedReason[] = [
 ];
 
 /** Counts distinct UTC hours whose union of entries fully covers 60 minutes. */
-function computeCoveredHours(reality: AppState['reality'], dateKey: string): number {
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  const dayStart = Date.UTC(y, mo - 1, d, 0, 0, 0);
-  const dayEntries = reality.filter((e) => e.dateKey === dateKey);
-  let covered = 0;
-  for (let h = 0; h < 24; h += 1) {
-    const hs = dayStart + h * 3_600_000;
-    const he = hs + 3_600_000;
-    const spans: Array<[number, number]> = [];
-    for (const e of dayEntries) {
-      const s = Math.max(e.startTimestamp, hs);
-      const ee = Math.min(e.endTimestamp, he);
-      if (ee > s) spans.push([s, ee]);
-    }
-    if (spans.length === 0) continue;
-    spans.sort((a, b) => a[0] - b[0]);
-    const merged: Array<[number, number]> = [];
-    for (const [s, ee] of spans) {
-      const last = merged[merged.length - 1];
-      if (last && s <= last[1]) {
-        if (ee > last[1]) last[1] = ee;
-      } else {
-        merged.push([s, ee]);
-      }
-    }
-    const totalMins =
-      merged.reduce((sum, [s, ee]) => sum + (ee - s), 0) / 60_000;
-    if (totalMins >= 60) covered += 1;
-  }
-  return covered;
-}
 
 export function renderNight(
   state: AppState,
@@ -90,9 +60,15 @@ export function renderNight(
   const plan = state.plan.filter((b) => b.dateKey === selected);
   const reality = state.reality.filter((e) => e.dateKey === selected);
 
+
   // ----- Gate -----
-  const coveredHours = computeCoveredHours(state.reality, selected);
-  const completeness = coveredHours / 24;
+  const capture = computeCaptureHours(
+    state.reality,
+    selected,
+    state.settings.dayStartHour
+  );
+  const completeness = capture.completeness;
+  const coveredHours = capture.coveredHours;
 
   if (completeness < 1) {
     const gate = document.createElement('section');
@@ -103,7 +79,17 @@ export function renderNight(
     gate.appendChild(title);
 
     const gaugeBox = document.createElement('div');
-    renderRadialGauge(gaugeBox, completeness, { size: 96, strokeWidth: 8 });
+    drawRadialGauge(gaugeBox, {
+      value: completeness,
+      label: t('night.gate.title'),
+      tone:
+        completeness >= 0.9
+          ? 'good'
+          : completeness >= 0.5
+          ? 'warn'
+          : 'bad',
+      size: 96,
+    });
     gate.appendChild(gaugeBox);
 
     const progress = document.createElement('p');
@@ -124,7 +110,13 @@ export function renderNight(
 
   // ----- Complete day -----
   // Performance
-  const perf = computePerformance(state.plan, state.reality, selected, state.summaries);
+  const perf = computePerformance(
+    state.plan,
+    state.reality,
+    selected,
+    state.settings.dayStartHour,
+    state.summaries
+  );
   const perfSection = document.createElement('section');
   perfSection.className = 'night-performance';
 
@@ -133,7 +125,17 @@ export function renderNight(
   perfSection.appendChild(perfHeading);
 
   const perfGauge = document.createElement('div');
-  renderRadialGauge(perfGauge, perf.score / 100, { size: 128, strokeWidth: 10 });
+  drawRadialGauge(perfGauge, {
+    value: perf.score / 100,
+    label: t('night.performance.heading'),
+    tone:
+      perf.score >= 80
+        ? 'good'
+        : perf.score >= 50
+        ? 'warn'
+        : 'bad',
+    size: 128,
+  });
   perfSection.appendChild(perfGauge);
 
   const scoreLine = document.createElement('p');
@@ -148,9 +150,9 @@ export function renderNight(
     labelKey: keyof Messages;
     weight: string;
   }> = [
-    { key: 'planAdherence', labelKey: 'night.performance.component.planAdherence', weight: '35%' },
+    { key: 'planAdherence', labelKey: 'night.performance.component.planAdherence', weight: '40%' },
     { key: 'captureCompleteness', labelKey: 'night.performance.component.captureCompleteness', weight: '25%' },
-    { key: 'unplannedControl', labelKey: 'night.performance.component.unplannedControl', weight: '25%' },
+    { key: 'unplannedControl', labelKey: 'night.performance.component.unplannedControl', weight: '20%' },
     { key: 'consistency', labelKey: 'night.performance.component.consistency', weight: '15%' },
   ];
   for (const c of components) {
@@ -184,9 +186,8 @@ export function renderNight(
     .filter((e) => !e.planned && e.must !== true)
     .reduce((s, e) => s + (e.endTimestamp - e.startTimestamp) / 60_000, 0);
   const unplannedHrs = (unplannedMins / 60).toFixed(1);
-  const exec = getExecutionBreakdown(plan, reality);
-  const execTotal = exec.executedMins + exec.partialMins + exec.missedMins;
-  const execPct = execTotal > 0 ? Math.round((exec.executedMins / execTotal) * 100) : 0;
+  const exec = getExecution(plan, reality);
+  const execPct = Math.round(exec.adherence * 100);
 
   const statCards: Array<{ label: string; value: string }> = [
     { label: t('night.stats.plannedHrs'), value: `${plannedHrs}h` },
@@ -270,6 +271,7 @@ export function renderNight(
       select.className = 'night-why-select';
       select.dataset.role = 'reason-select';
       select.dataset.index = String(index);
+      select.dataset.id = entry.id;
       for (const r of UNPLANNED_REASONS) {
         const opt = document.createElement('option');
         opt.value = r;
@@ -286,6 +288,7 @@ export function renderNight(
       noteInput.value = entry.unplannedReasonNote ?? '';
       noteInput.dataset.role = 'reason-note';
       noteInput.dataset.index = String(index);
+      noteInput.dataset.id = entry.id;
       row.appendChild(noteInput);
 
       const saveBtn = document.createElement('button');
@@ -293,6 +296,7 @@ export function renderNight(
       saveBtn.className = 'admin-btn secondary';
       saveBtn.dataset.role = 'save-reason';
       saveBtn.dataset.index = String(index);
+      saveBtn.dataset.id = entry.id;
       saveBtn.textContent = t('night.why.save');
       row.appendChild(saveBtn);
 
@@ -362,7 +366,7 @@ export function renderNight(
   container.appendChild(trendSection);
 
   // ----- Existing sections (preserved) -----
-  const nightData = buildNightData(plan, reality);
+  const nightData = buildNightData(plan, reality, state.settings.dayStartHour);
   const rules = applyRules(nightData, state.summaries);
 
   const verdictSection = document.createElement('section');
@@ -385,7 +389,9 @@ export function renderNight(
       const severityStrong = document.createElement('strong');
       severityStrong.textContent = rule.severity;
       verdictText.appendChild(severityStrong);
-      verdictText.appendChild(document.createTextNode(' ' + rule.title + ' '));
+      verdictText.appendChild(document.createTextNode(' '));
+      verdictText.appendChild(document.createTextNode(rule.title));
+      verdictText.appendChild(document.createTextNode(' '));
       const actionEm = document.createElement('em');
       actionEm.textContent = rule.action;
       verdictText.appendChild(actionEm);
@@ -664,14 +670,15 @@ export function bindNightEvents(
 
     const fillCaptured = target.closest<HTMLElement>('[data-role="fill-captured"]');
     if (fillCaptured) {
+      dispatch({ type: 'SetView', view: 'capture' });
       if (navigate) navigate('capture');
       return;
     }
 
     const saveReason = target.closest<HTMLElement>('[data-role="save-reason"]');
     if (saveReason) {
-      const idx = Number(saveReason.dataset.index);
-      if (!Number.isInteger(idx)) return;
+      const entryId = saveReason.dataset.id;
+      if (!entryId) return;
       const row = saveReason.closest<HTMLElement>('.night-why-row');
       const select = row?.querySelector<HTMLSelectElement>('[data-role="reason-select"]');
       const note = row?.querySelector<HTMLInputElement>('[data-role="reason-note"]');
@@ -679,7 +686,7 @@ export function bindNightEvents(
       const reason = select.value as UnplannedReason;
       dispatch({
         type: 'SetUnplannedReason',
-        index: idx,
+        id: entryId,
         reason,
         note: note?.value ?? undefined,
       });

@@ -1,7 +1,8 @@
 // src/ui/dateBar.ts
 import type { AppState } from '../domain/types';
 import type { Store } from '../state/store';
-import { todayKey, shiftDateKey, isPastKey } from '../domain/dates';
+import { shiftDateKey, isPastKey } from '../domain/dates';
+import { currentDayKey } from '../domain/dayWindow';
 import { t } from '../i18n';
 
 export function renderDateBar(state: AppState, container: HTMLElement): void {
@@ -9,7 +10,7 @@ export function renderDateBar(state: AppState, container: HTMLElement): void {
   container.className = 'date-bar';
 
   const selected = state.selectedDateKey;
-  const today = todayKey();
+  const today = currentDayKey(state.settings.dayStartHour);
 
   const prevButton = document.createElement('button');
   prevButton.type = 'button';
@@ -34,7 +35,7 @@ export function renderDateBar(state: AppState, container: HTMLElement): void {
   nextButton.disabled = selected >= today;
   container.appendChild(nextButton);
 
-  if (isPastKey(selected)) {
+  if (isPastKey(selected, today)) {
     const notice = document.createElement('span');
     notice.className = 'date-bar-notice';
     notice.textContent = t('dateBar.pastDayNotice');
@@ -53,7 +54,8 @@ export function renderDateBar(state: AppState, container: HTMLElement): void {
 
 export function bindDateBarEvents(
   container: HTMLElement,
-  dispatch: Store['dispatch']
+  dispatch: Store['dispatch'],
+  dayStartHour: number
 ): void {
   container.addEventListener('click', (event) => {
     const target = event.target;
@@ -62,7 +64,7 @@ export function bindDateBarEvents(
     const prevButton = target.closest<HTMLElement>('[data-role="date-prev"]');
     if (prevButton) {
       const input = container.querySelector<HTMLInputElement>('[data-role="date-input"]');
-      const current = input?.value ?? todayKey();
+      const current = input?.value ?? currentDayKey(dayStartHour);
       const next = shiftDateKey(current, -1);
       dispatch({ type: 'SetSelectedDate', dateKey: next });
       return;
@@ -71,9 +73,9 @@ export function bindDateBarEvents(
     const nextButton = target.closest<HTMLElement>('[data-role="date-next"]');
     if (nextButton) {
       const input = container.querySelector<HTMLInputElement>('[data-role="date-input"]');
-      const current = input?.value ?? todayKey();
+      const current = input?.value ?? currentDayKey(dayStartHour);
       const next = shiftDateKey(current, 1);
-      const today = todayKey();
+      const today = currentDayKey(dayStartHour);
       if (next > today) return;
       dispatch({ type: 'SetSelectedDate', dateKey: next });
       return;
@@ -94,7 +96,7 @@ export function bindDateBarEvents(
     if (!value) return;
     // Basic shape validation: YYYY-MM-DD
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-    const today = todayKey();
+    const today = currentDayKey(dayStartHour);
     const clamped = value > today ? today : value;
     dispatch({ type: 'SetSelectedDate', dateKey: clamped });
   });

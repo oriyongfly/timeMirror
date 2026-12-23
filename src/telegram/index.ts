@@ -1,7 +1,4 @@
-﻿// Telegram WebApp SDK types — the global is injected by telegram.org's script,
-// which index.html loads synchronously in <head>. In a plain browser the
-// script loads a stub that defines window.Telegram but with limited methods.
-
+﻿// src/telegram/index.ts
 interface TelegramMainButton {
   text: string;
   show(): void;
@@ -47,6 +44,9 @@ function getTwa(): TelegramWebApp | null {
   return window.Telegram?.WebApp ?? null;
 }
 
+let _mainHandler: (() => void) | null = null;
+let _backHandler: (() => void) | null = null;
+
 export interface TelegramBridge {
   ready(): Promise<void>;
   expand(): void;
@@ -88,7 +88,9 @@ export const TelegramBridge: TelegramBridge = {
     try {
       twa.MainButton.hide();
       twa.MainButton.text = label;
-      twa.MainButton.onClick(handler);
+      twa.MainButton.offClick(_mainHandler ?? undefined);
+      _mainHandler = handler;
+      twa.MainButton.onClick(_mainHandler);
       twa.MainButton.show();
     } catch (err) {
       console.warn('[telegram] showMainButton() failed', err);
@@ -100,7 +102,8 @@ export const TelegramBridge: TelegramBridge = {
     if (!twa) return;
     try {
       twa.MainButton.hide();
-      twa.MainButton.offClick();
+      twa.MainButton.offClick(_mainHandler ?? undefined);
+      _mainHandler = null;
     } catch (err) {
       console.warn('[telegram] hideMainButton() failed', err);
     }
@@ -110,7 +113,9 @@ export const TelegramBridge: TelegramBridge = {
     const twa = getTwa();
     if (!twa) return;
     try {
-      twa.BackButton.onClick(handler);
+      twa.BackButton.offClick(_backHandler ?? undefined);
+      _backHandler = handler;
+      twa.BackButton.onClick(_backHandler);
       twa.BackButton.show();
     } catch (err) {
       console.warn('[telegram] showBackButton() failed', err);
@@ -122,7 +127,8 @@ export const TelegramBridge: TelegramBridge = {
     if (!twa) return;
     try {
       twa.BackButton.hide();
-      twa.BackButton.offClick();
+      twa.BackButton.offClick(_backHandler ?? undefined);
+      _backHandler = null;
     } catch (err) {
       console.warn('[telegram] hideBackButton() failed', err);
     }
@@ -143,7 +149,6 @@ export const TelegramBridge: TelegramBridge = {
     if (!twa) {
       return typeof window !== 'undefined' ? window.innerHeight : 0;
     }
-    // twa.viewportHeight may be 0 briefly before SDK init.
     return twa.viewportHeight || window.innerHeight;
   },
 

@@ -1,3 +1,4 @@
+// tests/domain/categories.test.ts
 import { describe, it, expect } from 'vitest';
 import {
   VALID_CATEGORIES,
@@ -42,7 +43,7 @@ describe('normalizeCategory', () => {
 });
 
 describe('isValidCategory', () => {
-  it('accepts all 12 valid categories', () => {
+  it('accepts all 13 valid categories', () => {
     for (const cat of VALID_CATEGORIES) {
       expect(isValidCategory(cat)).toBe(true);
     }
@@ -63,7 +64,7 @@ describe('isValidCategory', () => {
     expect(isValidCategory('not-a-category')).toBe(false);
   });
 
-  it('exposes exactly 12 valid categories', () => {
-    expect(VALID_CATEGORIES).toHaveLength(12);
+  it('exposes exactly 13 valid categories', () => {
+    expect(VALID_CATEGORIES).toHaveLength(13);
   });
 });

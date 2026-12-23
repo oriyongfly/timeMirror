@@ -484,3 +484,99 @@ body.week nav button:hover {
   color: var(--a-subtle);
   font-size: 0.85rem;
 }
+
+/* ===== Radial gauge ===== */
+.radial-gauge {
+  display: block;
+  overflow: visible;
+}
+
+.radial-gauge__track {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+.radial-gauge__value {
+  fill: var(--text, #ffffff);
+  font-weight: 700;
+}
+
+.radial-gauge__progress {
+  stroke: var(--gauge-color, #9e9e9e);
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.radial-gauge--good {
+  --gauge-color: #43a047;
+}
+
+.radial-gauge--warn {
+  --gauge-color: #f9a825;
+}
+
+.radial-gauge--bad {
+  --gauge-color: #e53935;
+}
+
+.radial-gauge--neutral {
+  --gauge-color: #42a5f5;
+}
+
+/* ===== Adherence heatmap cells ===== */
+.adh-null {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+.adh-bad {
+  fill: #c62828;
+}
+
+.adh-low {
+  fill: #f9a825;
+}
+
+.adh-mid {
+  fill: #9ccc65;
+}
+
+.adh-good {
+  fill: #2e7d32;
+}
+
+.adh-low-conf {
+  opacity: 0.5;
+}
+
+/* ===== Adherence line chart ===== */
+.adh-line-baseline {
+  stroke: rgba(255, 255, 255, 0.25);
+}
+
+.adh-line-dot {
+  fill: rgba(46, 125, 50, 0.35);
+}
+
+.adh-line-smooth {
+  stroke: #2e7d32;
+  fill: none;
+}
+
+/* ===== Reason heatmap intensity fills ===== */
+.reason-heat--0 {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+.reason-heat--1 {
+  fill: rgba(27, 94, 32, 0.2);
+}
+
+.reason-heat--2 {
+  fill: rgba(67, 160, 71, 0.4);
+}
+
+.reason-heat--3 {
+  fill: #43a047;
+}
+
+.reason-heat--4 {
+  fill: #1b5e20;
+}

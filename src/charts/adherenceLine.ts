@@ -5,7 +5,6 @@ export function drawAdherenceLine(
   container: HTMLElement,
   data: HourlyAdherenceCell[]
 ): void {
-  // Aggregate by hour: average adherence across weekdays with plannedMins > 0.
   const perHour = new Map<number, { total: number; count: number }>();
   for (const cell of data) {
     if (cell.adherence === null) continue;
@@ -72,18 +71,18 @@ export function drawAdherenceLine(
   baseline.setAttribute('x2', String(width - padR));
   baseline.setAttribute('y1', String(yFor(overallAvg)));
   baseline.setAttribute('y2', String(yFor(overallAvg)));
-  baseline.setAttribute('stroke', 'rgba(255,255,255,0.25)');
+  baseline.setAttribute('class', 'adh-line-baseline');
   baseline.setAttribute('stroke-dasharray', '4 3');
   baseline.setAttribute('stroke-width', '1');
   svg.appendChild(baseline);
 
-  // Raw dots (faint)
+  // Raw dots
   for (const p of points) {
     const dot = document.createElementNS(ns, 'circle');
     dot.setAttribute('cx', String(xFor(p.hour)));
     dot.setAttribute('cy', String(yFor(p.value)));
     dot.setAttribute('r', '2');
-    dot.setAttribute('fill', 'rgba(46,125,50,0.25)');
+    dot.setAttribute('class', 'adh-line-dot');
     svg.appendChild(dot);
   }
 
@@ -95,7 +94,7 @@ export function drawAdherenceLine(
     const poly = document.createElementNS(ns, 'polyline');
     poly.setAttribute('points', pts);
     poly.setAttribute('fill', 'none');
-    poly.setAttribute('stroke', '#2e7d32');
+    poly.setAttribute('class', 'adh-line-smooth');
     poly.setAttribute('stroke-width', '2');
     svg.appendChild(poly);
   }

@@ -1,4 +1,5 @@
-﻿import type {
+﻿// src/state/store.ts
+import type {
   AppState,
   PlanBlock,
   RealityEntry,
@@ -12,6 +13,7 @@
 import type { StorageAdapter } from '../storage/interface';
 import { loadData, saveData, cloneDefault, wipeAll } from '../storage/localStorage';
 import { shiftDateKey } from '../domain/dates';
+import { buildDailySummary } from '../analytics/dailySummary';
 
 // ----- Actions -----
 
@@ -32,6 +34,7 @@ export type AppAction =
   | { type: 'ReplaceAll'; state: AppState }
   | { type: 'StartTimer'; description: string; category: string; planned: boolean }
   | { type: 'StopTimer'; endTimestamp: number }
+  | { type: 'DiscardTimer' }
   | { type: 'AddSummary'; summary: DailySummary }
   | { type: 'StartExperiment'; experiment: Experiment }
   | { type: 'CompleteExperiment'; result: Experiment['result'] }
@@ -40,8 +43,9 @@ export type AppAction =
   | { type: 'ToggleEditOverride' }
   | { type: 'TrimHistoryBefore'; cutoffDateKey: string }
   | { type: 'ApplyTemplateToWeek'; template: Template; startDateKey: string }
-  | { type: 'SetUnplannedReason'; index: number; reason: UnplannedReason; note?: string }
+  | { type: 'SetUnplannedReason'; id: string; reason: UnplannedReason; note?: string }
   | { type: 'SetPerformance'; dateKey: string; score: number; captureCompleteness: number }
+  | { type: 'UpdateSettings'; dayStartHour: number }
   | { type: 'DeleteAllData' };
 
 // ----- Reducer -----
@@ -196,6 +200,9 @@ export function reducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case 'DiscardTimer':
+      return { ...state, activeTimer: null };
+
     case 'AddSummary': {
       const { summary } = action;
       const existingIndex = state.summaries.findIndex(
@@ -212,7 +219,6 @@ export function reducer(state: AppState, action: AppAction): AppState {
     case 'StartExperiment': {
       const { experiment } = action;
 
-      // If another experiment is active, mark its history entry cancelled.
       let experiments = state.experiments;
       if (state.activeExperiment) {
         experiments = experiments.map((e) =>
@@ -324,46 +330,47 @@ export function reducer(state: AppState, action: AppAction): AppState {
         plan: [...keptBlocks, ...newBlocks],
       };
     }
-    
+
     case 'TrimHistoryBefore': {
-  const cutoff = action.cutoffDateKey;
+      const cutoff = action.cutoffDateKey;
 
-  const plan = state.plan.filter((b) => b.dateKey >= cutoff);
-  const reality = state.reality.filter((e) => e.dateKey >= cutoff);
-  const summaries = state.summaries.filter((s) => s.dateKey >= cutoff);
+      const plan = state.plan.filter((b) => b.dateKey >= cutoff);
+      const reality = state.reality.filter((e) => e.dateKey >= cutoff);
+      const summaries = state.summaries.filter((s) => s.dateKey >= cutoff);
 
-  const survivingPlanIds = new Set(plan.map((b) => b.id));
-  const completions = state.completions.filter((c) =>
-    survivingPlanIds.has(c.planBlockId)
-  );
+      const survivingPlanIds = new Set(plan.map((b) => b.id));
+      const completions = state.completions.filter((c) =>
+        survivingPlanIds.has(c.planBlockId)
+      );
 
-  return {
-    ...state,
-    plan,
-    reality,
-    completions,
-    summaries,
-  };
-}
+      return {
+        ...state,
+        plan,
+        reality,
+        completions,
+        summaries,
+      };
+    }
 
     case 'DeleteAllData': {
-      // Fresh default: empty collections, null session, default settings,
-      // new meta timestamps, selected date reset to today, morning view.
-      // `wipeAll` is invoked by the save path; the reducer stays pure.
       return cloneDefault();
     }
-  
+
     case 'SetUnplannedReason': {
-      if (action.index < 0 || action.index >= state.reality.length) return state;
+      const idx = state.reality.findIndex((e) => e.id === action.id);
+      if (idx === -1) return state;
       const reality = state.reality.slice();
-      const existing = reality[action.index];
-      reality[action.index] = {
+      const existing = reality[idx];
+      const note =
+        action.reason === 'OTHER' &&
+        action.note !== undefined &&
+        action.note !== ''
+          ? action.note
+          : undefined;
+      reality[idx] = {
         ...existing,
         unplannedReason: action.reason,
-        unplannedReasonNote:
-          action.note !== undefined && action.note !== ''
-            ? action.note
-            : undefined,
+        unplannedReasonNote: note,
       };
       return { ...state, reality };
     }
@@ -382,11 +389,139 @@ export function reducer(state: AppState, action: AppAction): AppState {
       return { ...state, summaries };
     }
 
+    case 'UpdateSettings':
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          dayStartHour: Math.max(0, Math.min(23, action.dayStartHour)),
+        },
+      };
+
     default:
       return state;
+
   }
 }
 
+// ----- Summary rebuild helper -----
+
+const PLAN_MUTATING: ReadonlySet<AppAction['type']> = new Set([
+  'AddPlanItem',
+  'UpdatePlanItem',
+  'DeletePlanItem',
+  'ReorderPlanItem',
+  'ReplacePlan',
+  'ResetPlan',
+  'ApplyTemplateToWeek',
+]);
+
+const REALITY_MUTATING: ReadonlySet<AppAction['type']> = new Set([
+  'AddRealityEntry',
+  'UpdateRealityEntry',
+  'DeleteRealityEntry',
+  'ClearReality',
+  'StopTimer',
+  'SetUnplannedReason',
+]);
+
+function collectAffectedDateKeys(
+  action: AppAction,
+  next: AppState
+): string[] {
+  const keys = new Set<string>();
+
+  switch (action.type) {
+    case 'AddPlanItem':
+    case 'UpdatePlanItem':
+      keys.add(action.item.dateKey);
+      break;
+    case 'DeletePlanItem':
+    case 'ReorderPlanItem':
+    case 'ReplacePlan':
+    case 'ResetPlan':
+      // Block/index-only actions: affected days are whatever days the new
+      // plan still has entries for, plus any day that lost one. Simplest
+      // correct approach: rebuild every day present in either the new plan
+      // or the new reality, since these actions can touch any day.
+      for (const b of next.plan) keys.add(b.dateKey);
+      break;
+    case 'ApplyTemplateToWeek': {
+      const start = action.startDateKey;
+      for (let offset = 0; offset < 7; offset += 1) {
+        keys.add(shiftDateKey(start, offset));
+      }
+      break;
+    }
+    case 'AddRealityEntry':
+    case 'UpdateRealityEntry':
+      keys.add(action.entry.dateKey);
+      break;
+    case 'DeleteRealityEntry':
+    case 'ClearReality':
+    case 'StopTimer':
+      for (const e of next.reality) keys.add(e.dateKey);
+      break;
+    case 'SetUnplannedReason': {
+      const entry = next.reality.find((e) => e.id === action.id);
+      if (entry) keys.add(entry.dateKey);
+      break;
+    }
+    default:
+      break;
+  }
+
+  return Array.from(keys).sort();
+}
+
+function upsertSummary(next: AppState, dateKey: string): void {
+  const hasPlan = next.plan.some((b) => b.dateKey === dateKey);
+  const hasReality = next.reality.some((e) => e.dateKey === dateKey);
+
+  if (!hasPlan && !hasReality) {
+    next.summaries = next.summaries.filter((s) => s.dateKey !== dateKey);
+    return;
+  }
+
+  const summary = buildDailySummary(
+    dateKey,
+    next.plan,
+    next.reality,
+    next.settings,
+    next.summaries
+  );
+
+  const idx = next.summaries.findIndex((s) => s.dateKey === dateKey);
+  if (idx === -1) {
+    next.summaries = [...next.summaries, summary];
+  } else {
+    const summaries = next.summaries.slice();
+    summaries[idx] = summary;
+    next.summaries = summaries;
+  }
+}
+
+function rebuildSummaries(action: AppAction, next: AppState): void {
+  if (PLAN_MUTATING.has(action.type) || REALITY_MUTATING.has(action.type)) {
+    if (action.type === 'ClearReality') {
+      // Destructive wipe; no specific date context. Skip the rebuild.
+      return;
+    }
+    const dateKeys = collectAffectedDateKeys(action, next);
+    for (const dateKey of dateKeys) {
+      upsertSummary(next, dateKey);
+    }
+    return;
+  }
+
+  if (action.type === 'UpdateSettings') {
+    upsertSummary(next, next.selectedDateKey);
+    return;
+  }
+
+  // All other actions (ReplaceAll, DeleteAllData, TrimHistoryBefore,
+  // UI-only, etc.) skip the rebuild.
+}
 
 // ----- Store -----
 
@@ -457,10 +592,9 @@ export function createStore(options: StoreOptions = {}): Store {
 
   function dispatch(action: AppAction): void {
     const next = reducer(state, action);
+    rebuildSummaries(action, next);
     state = next;
     if (action.type === 'DeleteAllData') {
-      // Remove-then-save: the reset document is the only remaining value, and
-      // the migration backup key is wiped alongside the primary key.
       wipeAll();
     }
     save(state);

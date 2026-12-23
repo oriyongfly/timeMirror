@@ -1,3 +1,4 @@
+// src/analytics/linking.ts — one-line guard added in the map callback
 import type { PlanBlock, RealityEntry } from '../domain/types';
 import { blockExecution } from './metrics';
 import { normalizeCategory } from '../domain/categories';
@@ -25,6 +26,7 @@ export function linkEntriesToBlocks(
 
   return reality.map((entry) => {
     if (entry.linkedPlanBlockId) return { ...entry };
+    if (entry.planned === false) return { ...entry };
 
     const entryStart = entry.startTimestamp;
     const entryEnd = entry.endTimestamp;

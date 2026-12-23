@@ -24,11 +24,13 @@ export function renderHelp(container: HTMLElement): void {
     section.appendChild(p);
   }
 
-  addEntry(t('help.dailyLoop.heading'), t('help.dailyLoop.body'));
-  addEntry(t('help.timer.heading'), t('help.timer.body'));
-  addEntry(t('help.backfill.heading'), t('help.backfill.body'));
+  addEntry(t('help.admin.heading'), t('help.admin.body'));
+  addEntry(t('help.morning.heading'), t('help.morning.body'));
+  addEntry(t('help.capture.heading'), t('help.capture.body'));
+  addEntry(t('help.night.heading'), t('help.night.body'));
   addEntry(t('help.privacy.heading'), t('help.privacy.body'));
   addEntry(t('help.data.heading'), t('help.data.body'));
+  addEntry(t('help.analysis.heading'), t('help.analysis.body'));
 
   container.appendChild(section);
 }

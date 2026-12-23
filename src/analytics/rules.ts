@@ -1,4 +1,4 @@
-// src/analytics/rules.ts
+// src/analytics/rules.ts — overloadedPlan now uses productivePlannedMins
 import type { NightData } from './verdict';
 import type { DailySummary } from '../domain/types';
 
@@ -10,13 +10,6 @@ export interface RuleResult {
   action: string;
 }
 
-/**
- * Apply the review rules to a day's NightData and recent summaries.
- * Returns non-null rule results sorted by severity (high first), capped at
- * 3 rules plus always one positive finding.
- *
- * `_summaries` is reserved for future rules that need multi-day context.
- */
 export function applyRules(
   nightData: NightData,
   _summaries: DailySummary[]
@@ -43,10 +36,6 @@ function severityRank(s: 'high' | 'medium' | 'low'): number {
   return s === 'high' ? 3 : s === 'medium' ? 2 : 1;
 }
 
-/* ------------------------------------------------------------------ */
-/* Rule 1: low-plan-fidelity                                           */
-/* ------------------------------------------------------------------ */
-
 export function lowPlanFidelity(data: NightData): RuleResult | null {
   if (data.totalRealityMins <= 0) return null;
   if (data.plannedPercent >= 50) return null;
@@ -60,10 +49,6 @@ export function lowPlanFidelity(data: NightData): RuleResult | null {
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* Rule 2: high-distraction-cost                                       */
-/* ------------------------------------------------------------------ */
-
 export function highDistractionCost(data: NightData): RuleResult | null {
   if (data.distractionCost <= 60) return null;
   return {
@@ -75,10 +60,6 @@ export function highDistractionCost(data: NightData): RuleResult | null {
       'Identify your top distraction trigger and block a 90-min focus window tomorrow morning.',
   };
 }
-
-/* ------------------------------------------------------------------ */
-/* Rule 3: strong-focus-run (positive finding — always fires)          */
-/* ------------------------------------------------------------------ */
 
 export function strongFocusRun(data: NightData): RuleResult {
   const focusRun = data.longestFocusRun ?? 0;
@@ -112,25 +93,17 @@ export function strongFocusRun(data: NightData): RuleResult {
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* Rule 4: overloaded-plan                                             */
-/* ------------------------------------------------------------------ */
-
 export function overloadedPlan(data: NightData): RuleResult | null {
   if (data.totalRealityMins <= 0) return null;
-  if (data.totalPlannedMins <= 480) return null;
+  if (data.productivePlannedMins <= 480) return null;
   return {
     ruleId: 'overloaded-plan',
     severity: 'medium',
     title: 'Your plan was overloaded',
-    evidence: `You planned ${data.totalPlannedMins} mins for an 8-hour day.`,
+    evidence: `You planned ${data.productivePlannedMins} mins of productive time.`,
     action: 'Remove the lowest-priority block to create buffer.',
   };
 }
-
-/* ------------------------------------------------------------------ */
-/* Rule 5: plan-adherence-low                                          */
-/* ------------------------------------------------------------------ */
 
 export function planAdherenceLow(data: NightData): RuleResult | null {
   if (data.totalRealityMins <= 0) return null;

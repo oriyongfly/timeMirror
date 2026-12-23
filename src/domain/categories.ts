@@ -1,4 +1,6 @@
+// src/domain/categories.ts
 export const VALID_CATEGORIES: readonly string[] = [
+  'sleep',
   'exercise',
   'deep-work',
   'emails',
@@ -26,7 +28,7 @@ export function normalizeCategory(raw: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/** True when `cat` is one of the 12 valid categories (after normalization). */
+/** True when `cat` is one of the 13 valid categories (after normalization). */
 export function isValidCategory(cat: string): boolean {
   return VALID_CATEGORIES.includes(normalizeCategory(cat));
 }

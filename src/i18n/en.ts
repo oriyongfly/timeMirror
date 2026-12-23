@@ -15,7 +15,8 @@ export const en = {
   'app.nav.admin': 'Admin',
   'app.privacyNote':
     "Your data never leaves this device. It is stored in your browser's local storage, transferred only when you export a backup, and can be deleted from Settings / Admin.",
-
+  'app.nav.analysis': 'Analysis',
+  'app.timerDiscarded': 'A running timer was discarded — the app was closed before it could be stopped.',
   // ----- Banner -----
   'banner.dismiss': 'Dismiss',
   'banner.saveFailed':
@@ -66,6 +67,7 @@ export const en = {
   'capture.error.endRequired': 'End time is required.',
   'capture.error.timeFormat': 'Times must be in HH:MM format.',
   'capture.error.endAfterStart': 'End time must be after start time.',
+  'capture.error.outOfDayWindow': 'The time range falls outside the current day window.',
   'capture.error.mustOnlyUnplanned': 'MUST can only be set on unplanned entries.',
   // ----- Week view -----
   'week.heading': 'Week: {from} to {to}',
@@ -132,6 +134,7 @@ export const en = {
   'admin.plan.goMorning': 'Go to Morning',
   'admin.plan.missingGaps': 'Missing: {gaps}',
   'admin.plan.outOfDayRange': "Block must fall within today's 24-hour window.",
+  'admin.plan.overlap': 'This block overlaps an existing plan block.',
   'admin.plan.schedulePreviewTitle': 'Day Schedule',
   'admin.data.heading': 'Data',
   'admin.data.export': 'Export',
@@ -165,22 +168,27 @@ export const en = {
 
   // ----- Help -----
   'help.heading': 'Help',
-  'help.dailyLoop.heading': 'The daily loop',
-  'help.dailyLoop.body':
-    'Four views carry the day. Morning holds the plan with checkboxes; Capture logs what actually happened, using the timer, presets, or duration chips; Night closes the day with a review; Week and Admin look back over history and data.',
-  'help.timer.heading': 'Timer, presets, and duration chips',
-  'help.timer.body':
-    'Start the timer to record a block as it happens; stop it to write a reality entry. Presets fill the category and description quickly, and duration chips set a common length in one tap.',
-  'help.backfill.heading': 'Backfill and the read-only override',
-  'help.backfill.body':
-    'Past days are read-only by default. Use the date bar to select the day, then unlock editing with the override when you need to backfill a missed entry or fix a plan.',
+  'help.admin.heading': 'Plan your day in Admin',
+  'help.admin.body':
+    'Plan your full 24h in Admin before the day begins.',
+  'help.morning.heading': 'Morning',
+  'help.morning.body':
+    'Morning shows your plan read-only; it unlocks when the plan covers 1440 mins.',
+  'help.capture.heading': 'Capture',
+  'help.capture.body':
+    'Capture logs what you actually did: pick start/end, choose planned or unplanned, mark MUST for obligations.',
+  'help.night.heading': 'Night',
+  'help.night.body':
+    'Night unlocks only when all 24 hours are captured; it shows adherence and asks for unplanned reasons.',
   'help.privacy.heading': 'Privacy',
   'help.privacy.body':
     'Stored on your device. Your data never leaves this device; export is the only transfer mechanism, and deletion is available here in Admin.',
   'help.data.heading': 'Export, import, CSV, trim, and delete-all',
   'help.data.body':
     'Export writes a JSON backup; import replaces all current data with a chosen backup. CSV exports read the full log or plan for spreadsheets. Trim removes history older than a cutoff. Delete all my data erases everything stored on this device and cannot be undone.',
-
+  'help.analysis.heading': 'Analysis',
+  'help.analysis.body':
+    'Analysis shows trends across your chosen date range.',
   // ----- Common -----
   'common.delete': 'Delete',
   'common.edit': 'Edit',

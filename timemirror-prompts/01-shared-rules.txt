@@ -1,0 +1,12 @@
+SHARED RULES (paste above every numbered prompt)
+Project: TimeMirror, vanilla TypeScript + Vite. No framework, no new dependencies.
+- Follow AI_PROTOCOL.md: give the plan first; write code after I reply /approve.
+- Change only the files named in the prompt (i18n/en.ts is always allowed for new keys). If another file must change, stop and tell me.
+- All user-visible text goes through t('literal.key') in i18n/en.ts. Never build keys dynamically
+  (tests/i18n/catalog.test.ts searches for the literal). Add a key only in the step that uses it.
+- Build DOM with createElement/textContent. Never put user text in innerHTML.
+- Times are stored as the user's WALL CLOCK encoded as UTC. Read them with getUTC* only.
+- A "day" is [dateKey dayStartHour:00, +24h). Use domain/dayWindow.ts once it exists.
+- Never dispatch from inside a render function.
+- Keep schema version 3; new stored fields are optional.
+- Finish with: files changed, tests added or updated, anything you could not verify.

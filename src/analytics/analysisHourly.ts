@@ -1,6 +1,7 @@
 // src/analytics/analysisHourly.ts
 import type { PlanBlock, RealityEntry } from '../domain/types';
 import { filterPlanByRange, filterRealityByRange } from './analysisRange';
+import { getExecution, type ExecutionResult } from './execution';
 
 export interface HourlyAdherenceCell {
   hour: number;        // 0..23
@@ -17,7 +18,6 @@ function weekdayFromKey(dateKey: string): number {
   const jsDay = new Date(Date.UTC(y, mo - 1, d)).getUTCDay(); // 0=Sun..6=Sat
   return (jsDay + 6) % 7; // 0=Mon..6=Sun
 }
-
 
 /**
  * Splits [start, end) across hour boundaries and returns per-hour minute
@@ -60,6 +60,49 @@ function splitAcrossHours(
   return out;
 }
 
+/**
+ * Returns true when the entry should count toward executed minutes for the
+ * given day's execution result:
+ * - If the entry has linkedPlanBlockId, the matching block must have status
+ *   'executed' or 'partial'.
+ * - Otherwise, the entry must overlap (in time) a block with matching category
+ *   whose status is 'executed' or 'partial'.
+ */
+function entryCountsAsExecuted(
+  entry: RealityEntry,
+  dayExec: ExecutionResult,
+  dayPlan: PlanBlock[],
+  _dayReality: RealityEntry[]
+): boolean {
+  // Build a blockId -> status map once.
+  const statusById = new Map<string, string>();
+  for (const b of dayExec.blocks) {
+    statusById.set(b.blockId, b.status);
+  }
+
+  const planById = new Map<string, PlanBlock>();
+  for (const b of dayPlan) planById.set(b.id, b);
+
+  if (entry.linkedPlanBlockId) {
+    const status = statusById.get(entry.linkedPlanBlockId);
+    return status === 'executed' || status === 'partial';
+  }
+
+  // Unlinked: look for any overlapping block with matching category and
+  // executed/partial status.
+  for (const block of dayPlan) {
+    const status = statusById.get(block.id);
+    if (status !== 'executed' && status !== 'partial') continue;
+    if (block.category !== entry.category) continue;
+    const bs = block.startTimestamp;
+    const be = bs + block.durationMins * 60_000;
+    const overlapStart = Math.max(entry.startTimestamp, bs);
+    const overlapEnd = Math.min(entry.endTimestamp, be);
+    if (overlapEnd > overlapStart) return true;
+  }
+  return false;
+}
+
 export function hourlyAdherence(
   plan: PlanBlock[],
   reality: RealityEntry[],
@@ -68,6 +111,34 @@ export function hourlyAdherence(
 ): HourlyAdherenceCell[] {
   const rangePlan = filterPlanByRange(plan, fromKey, toKey);
   const rangeReality = filterRealityByRange(reality, fromKey, toKey);
+
+  // Group range plan and reality by dateKey.
+  const planByDate = new Map<string, PlanBlock[]>();
+  for (const block of rangePlan) {
+    let list = planByDate.get(block.dateKey);
+    if (!list) {
+      list = [];
+      planByDate.set(block.dateKey, list);
+    }
+    list.push(block);
+  }
+
+  const realityByDate = new Map<string, RealityEntry[]>();
+  for (const entry of rangeReality) {
+    let list = realityByDate.get(entry.dateKey);
+    if (!list) {
+      list = [];
+      realityByDate.set(entry.dateKey, list);
+    }
+    list.push(entry);
+  }
+
+  // Per-date execution result via the single adherence definition.
+  const executionByDate = new Map<string, ExecutionResult>();
+  for (const [dateKey, dayPlan] of planByDate) {
+    const dayReality = realityByDate.get(dateKey) ?? [];
+    executionByDate.set(dateKey, getExecution(dayPlan, dayReality));
+  }
 
   interface Bucket {
     hour: number;
@@ -106,38 +177,24 @@ export function hourlyAdherence(
     }
   }
 
-  // Executed minutes: overlap of matching reality entries clipped to each
-  // (hour, weekday) bucket.
+  // Executed minutes: for each reality entry, count its per-hour minutes only
+  // when it belongs to a block whose status is executed or partial, per the
+  // day's getExecution result.
   for (const entry of rangeReality) {
     const weekday = weekdayFromKey(entry.dateKey);
+    const dayExec = executionByDate.get(entry.dateKey);
+    if (!dayExec) continue;
+    const dayPlan = planByDate.get(entry.dateKey) ?? [];
+    const dayReality = realityByDate.get(entry.dateKey) ?? [];
+
+    if (!entryCountsAsExecuted(entry, dayExec, dayPlan, dayReality)) continue;
+
     const segments = splitAcrossHours(entry.startTimestamp, entry.endTimestamp);
     for (const seg of segments) {
       const key = `${weekday}-${seg.hour}`;
       const b = buckets.get(key);
-      if (!b) continue; // no plan for this (hour, weekday) — ignore
-      // Only count if the entry overlaps at least one plan block in that
-      // bucket's hour window and matches category.
-      const hourStart = (() => {
-        const dt = new Date(entry.startTimestamp);
-        return Date.UTC(
-          dt.getUTCFullYear(),
-          dt.getUTCMonth(),
-          dt.getUTCDate(),
-          seg.hour
-        );
-      })();
-      const hourEnd = hourStart + 3_600_000;
-      const matchesPlan = rangePlan.some((block) => {
-        if (weekdayFromKey(block.dateKey) !== weekday) return false;
-        const bs = block.startTimestamp;
-        const be = bs + block.durationMins * 60_000;
-        const overlapStart = Math.max(entry.startTimestamp, bs, hourStart);
-        const overlapEnd = Math.min(entry.endTimestamp, be, hourEnd);
-        return overlapEnd > overlapStart && entry.category === block.category;
-      });
-      if (matchesPlan) {
-        b.executedMins += seg.mins;
-      }
+      if (!b) continue;
+      b.executedMins += seg.mins;
     }
   }
 
@@ -152,7 +209,6 @@ export function hourlyAdherence(
       adherence: b.plannedMins > 0 ? b.executedMins / b.plannedMins : null,
     });
   }
-  // Sort by weekday then hour for stable chart rendering.
   out.sort((a, b) => a.weekday - b.weekday || a.hour - b.hour);
   return out;
 }

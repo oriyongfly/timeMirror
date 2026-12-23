@@ -11,7 +11,9 @@ import { computeStorageUsage } from '../storage/usage';
 import { renderHelp } from './help';
 import { t } from '../i18n';
 import { computePlanCompleteness } from '../analytics/planCompleteness';
-import { renderRadialGauge } from '../charts/radialGauge';
+import { drawRadialGauge } from '../charts/radialGauge';
+import { VALID_CATEGORIES } from '../domain/categories';
+import { wallTimeToTimestamp, dayWindow, currentDayKey } from '../domain/dayWindow';
 
 function todayDateKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -23,15 +25,6 @@ function keyFromUtc(ms: number): string {
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-function timeInputToTimestamp(dateKey: string, timeValue: string): number {
-  const [hh, mm] = timeValue.split(':').map(Number);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
-    throw new Error(`Invalid time: "${timeValue}"`);
-  }
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  return new Date(y, mo - 1, d, hh, mm, 0).getTime();
 }
 
 function newId(): string {
@@ -100,6 +93,12 @@ function formatAnchorMins(mins: number): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
+function toneForCompleteness(value: number): 'good' | 'warn' | 'bad' {
+  if (value >= 0.9) return 'good';
+  if (value >= 0.5) return 'warn';
+  return 'bad';
+}
+
 export function renderAdmin(state: AppState, root?: HTMLElement): void {
   const container = root ?? document.getElementById('view-admin');
   if (!container) return;
@@ -107,7 +106,9 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
   container.textContent = '';
 
   const selected = state.selectedDateKey;
-  const readOnly = isPastKey(selected) && !state.editOverride;
+  const readOnly =
+    isPastKey(selected, currentDayKey(state.settings.dayStartHour)) &&
+    !state.editOverride;
 
   const dayPlan = state.plan.filter((b) => b.dateKey === selected);
   const dayReality = state.reality.filter((e) => e.dateKey === selected);
@@ -143,9 +144,11 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
 
   const gaugeContainer = document.createElement('div');
   gaugeContainer.className = 'admin-plan-gauge';
-  renderRadialGauge(gaugeContainer, completeness.completeness, {
+  drawRadialGauge(gaugeContainer, {
+    value: completeness.completeness,
+    label: t('admin.plan.gateTitle'),
+    tone: toneForCompleteness(completeness.completeness),
     size: 96,
-    strokeWidth: 8,
   });
   gateCard.appendChild(gaugeContainer);
 
@@ -221,7 +224,7 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
   }
   planBody.appendChild(previewBox);
 
-  // ----- Existing plan list -----
+  // ----- Existing plan list (no reorder buttons) -----
   if (dayPlan.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-state';
@@ -244,26 +247,6 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
         mins: item.durationMins,
       });
       row.appendChild(label);
-
-      const up = document.createElement('button');
-      up.type = 'button';
-      up.className = 'admin-btn secondary';
-      up.textContent = '↑';
-      up.dataset.action = 'reorder-plan';
-      up.dataset.index = String(globalIndex);
-      up.dataset.direction = 'up';
-      up.disabled = readOnly || globalIndex === 0;
-      row.appendChild(up);
-
-      const down = document.createElement('button');
-      down.type = 'button';
-      down.className = 'admin-btn secondary';
-      down.textContent = '↓';
-      down.dataset.action = 'reorder-plan';
-      down.dataset.index = String(globalIndex);
-      down.dataset.direction = 'down';
-      down.disabled = readOnly || globalIndex === state.plan.length - 1;
-      row.appendChild(down);
 
       const del = document.createElement('button');
       del.type = 'button';
@@ -307,6 +290,19 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
   durInput.dataset.role = 'plan-duration';
   if (readOnly) durInput.disabled = true;
   addForm.appendChild(durInput);
+
+  const categorySelect = document.createElement('select');
+  categorySelect.className = 'admin-select';
+  categorySelect.dataset.role = 'plan-category';
+  if (readOnly) categorySelect.disabled = true;
+  for (const cat of VALID_CATEGORIES) {
+    const option = document.createElement('option');
+    option.value = cat;
+    option.textContent = cat;
+    categorySelect.appendChild(option);
+  }
+  categorySelect.value = 'other';
+  addForm.appendChild(categorySelect);
 
   const errorMsg = document.createElement('p');
   errorMsg.className = 'form-error';
@@ -398,6 +394,19 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
     'data-section',
     t('admin.data.heading')
   );
+
+  // ----- Day starts at -----
+  const dayStartSelect = document.createElement('select');
+  dayStartSelect.className = 'admin-select';
+  dayStartSelect.dataset.role = 'day-start-select';
+  for (let h = 0; h < 24; h += 1) {
+    const option = document.createElement('option');
+    option.value = String(h);
+    option.textContent = `${String(h).padStart(2, '0')}:00`;
+    dayStartSelect.appendChild(option);
+  }
+  dayStartSelect.value = String(state.settings.dayStartHour);
+  dataBody.appendChild(dayStartSelect);
 
   const exportBtn = document.createElement('button');
   exportBtn.type = 'button';
@@ -551,7 +560,11 @@ export function bindAdminEvents(
 
     if (!getState) return;
     const state = getState();
-    const readOnly = isPastKey(state.selectedDateKey) && !state.editOverride;
+    const readOnly =
+      isPastKey(
+        state.selectedDateKey,
+        currentDayKey(state.settings.dayStartHour)
+      ) && !state.editOverride;
 
     // Exports are allowed in read-only (backing up a past day is read-only-safe).
     if (action === 'export-data') {
@@ -601,7 +614,7 @@ export function bindAdminEvents(
 
       const dateKey = state.selectedDateKey;
       const [y, mo, d] = dateKey.split('-').map(Number);
-      const baseMs = new Date(y, mo - 1, d, state.settings.dayStartHour, 0, 0).getTime();
+      const baseMs = Date.UTC(y, mo - 1, d, state.settings.dayStartHour, 0, 0);
 
       const newBlocks = template.blocks.map((b) => ({
         id: newId(),
@@ -632,11 +645,6 @@ export function bindAdminEvents(
     } else if (action === 'delete-reality') {
       dispatch({ type: 'DeleteRealityEntry', index: idx });
       showToast(t('toast.realityEntryDeleted'));
-    } else if (action === 'reorder-plan') {
-      const direction = btn.dataset.direction;
-      const from = idx;
-      const to = direction === 'up' ? idx - 1 : idx + 1;
-      dispatch({ type: 'ReorderPlanItem', from, to });
     }
   });
 
@@ -671,8 +679,6 @@ export function bindAdminEvents(
   });
 
   // ----- Trim older data -----
-  // Trim is a data-management action, not a per-day edit, so it is not gated
-  // by the past-day readOnly check; it operates on full history.
   container.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -705,7 +711,6 @@ export function bindAdminEvents(
       (s) => s.dateKey >= cutoffKey
     ).length;
 
-    // First toast: recommend exporting a backup.
     showToast(t('toast.trimBackupFirst'));
 
     const ok = window.confirm(
@@ -760,18 +765,28 @@ export function bindAdminEvents(
     showToast(t('toast.deleteAllDone'));
   });
 
-  // ----- Retention select → trim button disabled state (event delegation) -----
-  // Wired once at startup; survives re-renders because it's on the container.
+  // ----- Change delegation: retention select + day-start select -----
   container.addEventListener('change', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.dataset.role !== 'retention-select') return;
-    const select = target as HTMLSelectElement;
-    const trimButton = container.querySelector<HTMLButtonElement>(
-      '[data-role="trim-history"]'
-    );
-    if (trimButton) {
-      trimButton.disabled = select.value === 'all';
+
+    if (target.dataset.role === 'retention-select') {
+      const select = target as HTMLSelectElement;
+      const trimButton = container.querySelector<HTMLButtonElement>(
+        '[data-role="trim-history"]'
+      );
+      if (trimButton) {
+        trimButton.disabled = select.value === 'all';
+      }
+      return;
+    }
+
+    if (target.dataset.role === 'day-start-select') {
+      const select = target as HTMLSelectElement;
+      const hour = Number(select.value);
+      if (!Number.isFinite(hour)) return;
+      dispatch({ type: 'UpdateSettings', dayStartHour: hour });
+      return;
     }
   });
 
@@ -783,7 +798,13 @@ export function bindAdminEvents(
   fileInput?.addEventListener('change', () => {
     if (!getState) return;
     const state = getState();
-    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+    if (
+      isPastKey(
+        state.selectedDateKey,
+        currentDayKey(state.settings.dayStartHour)
+      ) &&
+      !state.editOverride
+    ) return;
 
     const file = fileInput.files?.[0];
     if (!file) return;
@@ -836,7 +857,13 @@ function handleAddPlanForm(
   if (!getState) return;
 
   const state = getState();
-  if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+  if (
+    isPastKey(
+      state.selectedDateKey,
+      currentDayKey(state.settings.dayStartHour)
+    ) &&
+    !state.editOverride
+  ) return;
 
   const errorMsg = form.querySelector<HTMLElement>('[data-role="error"]');
   const setError = (msg: string | null): void => {
@@ -859,10 +886,14 @@ function handleAddPlanForm(
   const durInput = form.querySelector<HTMLInputElement>(
     '[data-role="plan-duration"]'
   );
+  const categorySelect = form.querySelector<HTMLSelectElement>(
+    '[data-role="plan-category"]'
+  );
 
   const timeValue = timeInput?.value ?? '';
   const labelValue = labelInput?.value.trim() ?? '';
   const durValue = Number(durInput?.value ?? '');
+  const categoryValue = categorySelect?.value || 'other';
 
   if (labelValue === '') {
     setError(t('admin.plan.labelEmpty'));
@@ -878,26 +909,33 @@ function handleAddPlanForm(
   }
 
   const dateKey = state.selectedDateKey;
+  const dayStartHour = state.settings.dayStartHour;
 
   let startTimestamp: number;
   try {
-    startTimestamp = timeInputToTimestamp(dateKey, timeValue);
+    startTimestamp = wallTimeToTimestamp(dateKey, timeValue, dayStartHour);
   } catch {
     setError(t('admin.plan.timeFormat'));
     return;
   }
 
   const endTimestamp = startTimestamp + durValue * 60_000;
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  const dayAnchor = new Date(y, mo - 1, d, state.settings.dayStartHour, 0, 0).getTime();
-  const dayWindowEnd = dayAnchor + 1440 * 60_000;
+  const win = dayWindow(dateKey, dayStartHour);
 
-  if (
-    startTimestamp < dayAnchor ||
-    startTimestamp >= dayWindowEnd ||
-    endTimestamp > dayWindowEnd
-  ) {
+  if (endTimestamp > win.endMs) {
     setError(t('admin.plan.outOfDayRange'));
+    return;
+  }
+
+  // Overlap check against existing blocks on the same day.
+  const overlaps = state.plan.some(
+    (b) =>
+      b.dateKey === dateKey &&
+      startTimestamp < b.startTimestamp + b.durationMins * 60_000 &&
+      b.startTimestamp < endTimestamp
+  );
+  if (overlaps) {
+    setError(t('admin.plan.overlap'));
     return;
   }
 
@@ -909,7 +947,7 @@ function handleAddPlanForm(
       startTimestamp,
       durationMins: durValue,
       label: labelValue,
-      category: 'other',
+      category: categoryValue,
       priority: 'should-do',
       mustDo: false,
     },

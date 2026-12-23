@@ -1,0 +1,11 @@
+FILE: src/views/night.ts
+Apply my original night-prompt.txt, with these overrides:
+- Gate uses computeCaptureHours() on the day window, not UTC calendar hours.
+- Do not create performance.ts, execution.ts, reasons.ts, radialGauge.ts or charts; import them.
+- Never dispatch SetPerformance (there is no such action). Read score and components from
+  state.summaries; if absent, compute for display only with computePerformance().
+- "Fill Captured Activities" dispatches SetView 'capture'.
+- The reason list skips must===true entries; Save dispatches SetUnplannedReason by entry id.
+- Unplanned hours exclude MUST. Pass dayStartHour to buildNightData.
+- Experiments, verdict, patterns, category chart and Share stay. Keep the waterfall.
+- Line ~73 createTextNode(' ' + rule.title + ' ') trips the text test; rewrite without that literal.

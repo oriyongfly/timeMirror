@@ -21,7 +21,8 @@ function minutesBetween(startMs: number, endMs: number): number {
 }
 
 export function realityToCsv(reality: RealityEntry[]): string {
-  const header = 'date,start,end,minutes,planned,category,description,source';
+  const header =
+    'date,start,end,minutes,planned,category,description,source,must,linkedPlanBlockId,unplannedReason,unplannedReasonNote';
   const rows = [...reality]
     .sort((a, b) => a.startTimestamp - b.startTimestamp)
     .map((entry) =>
@@ -34,6 +35,10 @@ export function realityToCsv(reality: RealityEntry[]): string {
         entry.category,
         entry.description,
         entry.source,
+        entry.must === true ? 'true' : '',
+        entry.linkedPlanBlockId ?? '',
+        entry.unplannedReason ?? '',
+        entry.unplannedReasonNote ?? '',
       ])
     );
   return [header, ...rows].join('\n') + '\n';
