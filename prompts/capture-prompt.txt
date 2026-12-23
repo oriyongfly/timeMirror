@@ -1,0 +1,226 @@
+You are refactoring the "Capture" page of a vanilla-TypeScript daily routine
+tracker. Attached: capture.ts (target), night.ts, admin.ts, morning.ts (for
+conventions). Follow existing patterns: document.createElement, data-role /
+data-action attributes, one delegated click listener in bindCaptureEvents,
+i18n via t('...'), CSS classes (.capture-*, .feed-*, .timer-*).
+
+Do NOT introduce a framework. Do NOT modify night.ts, admin.ts, or morning.ts.
+Keep the existing feed (timeline-feed) and its edit/delete/undo behavior.
+
+=============================
+A. REMOVE: TIMER + PLANNED/UNPLANNED TOGGLE
+=============================
+Remove from the Capture page entirely:
+  - The timer section (start timer, running timer, stop timer, elapsed,
+    timer category chips, timer description input, timer error).
+  - The planned/unplanned toggle buttons (.capture-toggle-btn and the
+    [data-role="entry-type-toggle"] row).
+  - The associated handlers in bindCaptureEvents:
+      * timer-category-chip
+      * timer-start
+      * timer-stop
+      * .capture-toggle-btn
+  - The module-level timerInterval + clearTimerInterval + formatElapsed
+    helpers (no longer used here).
+  - The 'StartTimer' / 'StopTimer' dispatches from this page. (Keep the
+    actions in the store if other code uses them; only stop calling them
+    here. If nothing else uses them, note that in your assumptions — do not
+    delete store code.)
+  - Remove now-unused i18n keys under "capture.timer.*" only if they are not
+    referenced elsewhere. List removed keys at the end.
+
+The Capture page becomes: [Activity form] + [Feed]. Nothing else.
+
+=============================
+B. ACTIVITY FORM — PURE LOG (begin + end + label + category)
+=============================
+The form captures ONE activity log entry with these fields:
+  - description (text input, required)         [data-role="desc"]
+  - start time (HH:MM, required)               [data-role="start"]
+  - end time (HH:MM, required)                 [data-role="end"]
+  - category (chips, required, default 'other') [data-role="category-row"]
+  - "From planned activities?" selector        [data-role="planned-picker"]
+  - MUST button                                [data-role="must-toggle"]
+  - Log / Update submit button                 [data-role="submit"]
+
+Rules:
+  - Times are ALWAYS entered by the user. Selecting a planned activity from
+    the picker MUST NOT auto-fill start/end. Prefill only the description
+    and category (see section C), and leave start/end empty for the user
+    to type. Show a small hint under the picker:
+    t('capture.planned.timesHint') ("Enter the actual start and end time
+    yourself — we do not auto-fill planned times.")
+  - Keep the existing time preset buttons (Now, 5 min ago, After last) and
+    the +5/+10/+15/+30/+60 duration chips — they are user-initiated helpers,
+    not auto-fill. Keep the existing validation
+    (desc empty, start required, end required, end after start, time format).
+  - Keep the existing edit flow: clicking edit on a feed card populates the
+    form (desc, start, end, category, planned selection, must state) and
+    sets form.dataset.editingIndex; submit dispatches Delete + Add as today.
+
+=============================
+C. "FROM PLANNED ACTIVITIES?" SELECTOR
+=============================
+Replace the old planned/unplanned toggle with a picker:
+
+  - A <select> [data-role="planned-picker"] listing:
+      option value=""      -> "Not from plan" (default, = unplanned)
+      option value="<id>"  -> each plan block for the selected date, sorted
+                              ascending by startTimestamp, label:
+                              "{12h start} · {label} · {category}"
+
+  - On change:
+      * If a plan block is chosen: set form.description (if empty or was
+        auto-filled by a previous pick — track with form.dataset.autoDesc)
+        to the block's label, and set the active category chip to the
+        block's category. Do NOT touch start/end inputs.
+      * If "Not from plan" is chosen: clear the auto-filled description
+        only if it still matches the previously auto-filled value; leave
+        user-typed text alone. Do not touch start/end.
+
+  - On submit, resolve planned state:
+      * plannedId = picker.value || null
+      * entry.planned = plannedId !== null  (true only if a plan block was
+        explicitly selected)
+      * entry.plannedBlockId = plannedId (optional new field; add to
+        RealityEntry in ../domain/types.ts)
+      * The user may have selected a planned block AND the actual times
+        they enter may not overlap the plan block — that is allowed. The
+        Night page decides overlap/mismatch; Capture just records what the
+        user says.
+
+  - If the selected date has no plan blocks, show the picker disabled with
+    a single option "No plan for this day" (so the layout is stable).
+
+=============================
+D. MUST BUTTON
+=============================
+Add a toggle button [data-role="must-toggle"] next to the submit button
+(or in the form's action row):
+
+  - Default: off. Label t('capture.must.label') ("MUST").
+  - Click toggles a visual active state (class .must-active) and stores
+    form.dataset.must = "true" | "false".
+  - Semantics: MUST marks an entry that was NOT in the plan but the user
+    deliberately decided it had to happen — it must NOT count as a negative
+    signal on Night (not counted in unplanned reasons, not penalized in
+    unplannedControl).
+  - Rules:
+      * If a planned block is selected in the picker, the MUST button is
+        disabled (a planned activity is already planned; MUST is only for
+        unplanned-but-intentional entries).
+      * If MUST is active, the "Why" reason requirement on Night is skipped
+        for that entry. (Capture only stores the flag; Night reads it.)
+      * Clicking MUST again turns it off.
+  - Reset MUST to off after a successful Log, same as the category/type
+    reset that already exists.
+
+Data model additions in ../domain/types.ts:
+  RealityEntry {
+    ...existing fields...
+    plannedBlockId?: string | null;
+    must?: boolean;                 // true only when user pressed MUST
+  }
+Add these as optional; do not change existing required fields.
+
+=============================
+E. SUBMIT LOGIC (update)
+=============================
+On submit, build entry:
+  {
+    id, dateKey,
+    startTimestamp, endTimestamp,        // from user-entered times
+    description, category,
+    planned: plannedBlockId !== null,
+    plannedBlockId: plannedBlockId,
+    must: mustActive === true && plannedBlockId === null,
+    source: 'manual'
+  }
+
+Validation additions:
+  - If MUST is active and a planned block is selected -> block submit with
+    form error t('capture.error.mustOnlyUnplanned'). (Should be impossible
+    because the button is disabled, but guard anyway.)
+  - Everything else stays as today.
+
+After successful Log:
+  - Reset description, start, end, category, picker to defaults, MUST off,
+    clear all field errors. Match the existing reset behavior.
+
+=============================
+F. FEED CARD UPDATES
+=============================
+On each feed card, show:
+  - existing time, description, meta, planned/unplanned badge
+  - if entry.must === true: a "MUST" badge (class .feed-must-badge) next to
+    the planned/unplanned badge
+  - if entry.plannedBlockId is set: keep showing "Planned" (the existing
+    planned badge), optionally with the plan block label as a small
+    subtitle
+Keep edit + delete + undo exactly as today. On edit, populate the picker and
+MUST state from the entry.
+
+=============================
+G. EVENT BINDING (bindCaptureEvents)
+=============================
+Update the single delegated click listener:
+  - REMOVE handlers for: timer-category-chip, timer-start, timer-stop,
+    .capture-toggle-btn.
+  - ADD handler for [data-role="must-toggle"]:
+      * ignore if picker has a planned block selected
+      * toggle form.dataset.must + .must-active class + aria-pressed
+  - ADD a change listener on [data-role="planned-picker"] (this is a change
+    event, not click — you may need a second delegated listener for
+    'change' on the container, or bind it in renderCaptureZone after the
+    form is built; match how other views handle change events, e.g.
+    morning.ts used a change listener):
+      * apply the description/category prefill per section C
+      * disable/enable the MUST button based on whether a plan block is
+        selected
+  - Keep: submit, presets (now / five-ago / after-last), duration chips,
+    category chips, feed edit, feed delete + undo.
+  - Keep the readOnly gate (isPastKey && !editOverride) — when readOnly,
+    disable the form controls including the picker and MUST.
+
+=============================
+H. I18N
+=============================
+Add keys:
+  capture.planned.pickerLabel ("From planned activities?")
+  capture.planned.none ("Not from plan")
+  capture.planned.noPlan ("No plan for this day")
+  capture.planned.option ("{time} · {label} · {category}")
+  capture.planned.timesHint
+  capture.must.label ("MUST")
+  capture.must.badge ("MUST")
+  capture.error.mustOnlyUnplanned
+Remove (only if unused elsewhere):
+  capture.timer.* keys, capture.toggle.* keys (if any).
+List every added and removed key at the end.
+
+=============================
+I. CONSTRAINTS
+=============================
+- Do NOT touch night.ts, admin.ts, morning.ts.
+- Do NOT delete store actions (StartTimer / StopTimer / ToggleCompletion /
+  etc.) — only stop calling them from Capture. Note in assumptions which
+  actions became unused by Capture.
+- Keep computeDurationMins, formatTimestamp, isPastKey, showToast,
+  TelegramBridge usage as today.
+- Keep the UTC hour grouping (groupByHour) and feed rendering intact.
+- Mobile-first; the form should stay usable on a phone with the new picker
+  and MUST button.
+- The feed must keep showing all entries for the selected date.
+
+Return:
+  1. Full refactored capture.ts
+  2. Diff-style additions for domain/types.ts (RealityEntry: plannedBlockId,
+     must) and for the store reducer/persistence if RealityEntry persistence
+     needs the new optional fields copied through (check how AddRealityEntry
+     / DeleteRealityEntry persist and confirm new fields survive round-trip)
+  3. i18n keys added/removed
+  4. Assumptions list (especially: where the plan blocks for the selected
+     date come from — state.plan filtered by dateKey, sorted by
+     startTimestamp; how the change listener should be attached given the
+     existing click-only delegation; and whether StartTimer/StopTimer are
+     used anywhere else in the app).

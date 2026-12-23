@@ -10,6 +10,8 @@ import { DEFAULT_TEMPLATES } from '../domain/defaultTemplates';
 import { computeStorageUsage } from '../storage/usage';
 import { renderHelp } from './help';
 import { t } from '../i18n';
+import { computePlanCompleteness } from '../analytics/planCompleteness';
+import { renderRadialGauge } from '../charts/radialGauge';
 
 function todayDateKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -90,6 +92,14 @@ function makeSection(role: string, titleText: string): {
   return { section, body };
 }
 
+/** Formats minutes-from-anchor as HH:MM. */
+function formatAnchorMins(mins: number): string {
+  const clamped = Math.max(0, Math.min(1440, Math.round(mins)));
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
 export function renderAdmin(state: AppState, root?: HTMLElement): void {
   const container = root ?? document.getElementById('view-admin');
   if (!container) return;
@@ -115,6 +125,103 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
     t('admin.plan.heading')
   );
 
+  // ----- Gate card (top of Plan section body, before the list) -----
+  const completeness = computePlanCompleteness(
+    state.plan,
+    selected,
+    state.settings.dayStartHour
+  );
+  const isComplete = completeness.completeness === 1;
+
+  const gateCard = document.createElement('div');
+  gateCard.className = 'admin-plan-gate';
+  gateCard.dataset.role = 'plan-gate';
+
+  const gateTitle = document.createElement('h3');
+  gateTitle.textContent = t('admin.plan.gateTitle');
+  gateCard.appendChild(gateTitle);
+
+  const gaugeContainer = document.createElement('div');
+  gaugeContainer.className = 'admin-plan-gauge';
+  renderRadialGauge(gaugeContainer, completeness.completeness, {
+    size: 96,
+    strokeWidth: 8,
+  });
+  gateCard.appendChild(gaugeContainer);
+
+  const progressLine = document.createElement('p');
+  progressLine.className = 'admin-plan-gate-progress';
+  progressLine.textContent = t('admin.plan.gateProgress', {
+    covered: completeness.coveredMinutes,
+  });
+  gateCard.appendChild(progressLine);
+
+  if (completeness.gaps.length > 0) {
+    const gapsLine = document.createElement('p');
+    gapsLine.className = 'admin-plan-gate-gaps';
+    const gapTexts = completeness.gaps
+      .slice(0, 3)
+      .map(
+        (g) => `${formatAnchorMins(g.startMins)}–${formatAnchorMins(g.endMins)}`
+      );
+    gapsLine.textContent = t('admin.plan.missingGaps', {
+      gaps: gapTexts.join(', '),
+    });
+    gateCard.appendChild(gapsLine);
+  }
+
+  if (isComplete) {
+    const completeLine = document.createElement('p');
+    completeLine.className = 'admin-plan-gate-complete';
+    completeLine.textContent = t('admin.plan.complete');
+    gateCard.appendChild(completeLine);
+  } else {
+    const hintLine = document.createElement('p');
+    hintLine.className = 'admin-plan-gate-hint';
+    hintLine.textContent = t('admin.plan.gateHint');
+    gateCard.appendChild(hintLine);
+  }
+
+  const goMorningBtn = document.createElement('button');
+  goMorningBtn.type = 'button';
+  goMorningBtn.className = 'admin-btn primary';
+  goMorningBtn.dataset.role = 'go-morning';
+  goMorningBtn.textContent = t('admin.plan.goMorning');
+  goMorningBtn.disabled = !isComplete;
+  goMorningBtn.dataset.disabled = isComplete ? 'false' : 'true';
+  gateCard.appendChild(goMorningBtn);
+
+  planBody.appendChild(gateCard);
+
+  // ----- Schedule preview (below gate card, above add form) -----
+  const previewBox = document.createElement('div');
+  previewBox.className = 'admin-schedule-preview';
+  previewBox.dataset.role = 'schedule-preview';
+
+  const previewTitle = document.createElement('h3');
+  previewTitle.textContent = t('admin.plan.schedulePreviewTitle');
+  previewBox.appendChild(previewTitle);
+
+  if (dayPlan.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = t('admin.plan.empty');
+    previewBox.appendChild(empty);
+  } else {
+    const sorted = [...dayPlan].sort(
+      (a, b) => a.startTimestamp - b.startTimestamp
+    );
+    for (const block of sorted) {
+      const endTimestamp = block.startTimestamp + block.durationMins * 60_000;
+      const row = document.createElement('div');
+      row.className = 'admin-schedule-row';
+      row.textContent = `${formatTimestamp(block.startTimestamp, '12h')} – ${formatTimestamp(endTimestamp, '12h')} · ${block.label} · ${block.durationMins}m · ${block.category}`;
+      previewBox.appendChild(row);
+    }
+  }
+  planBody.appendChild(previewBox);
+
+  // ----- Existing plan list -----
   if (dayPlan.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-state';
@@ -431,7 +538,8 @@ export function renderAdmin(state: AppState, root?: HTMLElement): void {
 export function bindAdminEvents(
   container: HTMLElement,
   dispatch: Store['dispatch'],
-  getState?: () => AppState
+  getState?: () => AppState,
+  navigate?: (view: string) => void
 ): void {
   container.addEventListener('click', (event) => {
     const target = event.target;
@@ -495,7 +603,7 @@ export function bindAdminEvents(
       const [y, mo, d] = dateKey.split('-').map(Number);
       const baseMs = Date.UTC(y, mo - 1, d, state.settings.dayStartHour, 0, 0);
 
-      const plan = template.blocks.map((b) => ({
+      const newBlocks = template.blocks.map((b) => ({
         id: newId(),
         dateKey,
         startTimestamp: baseMs + b.offsetMins * 60_000,
@@ -505,6 +613,10 @@ export function bindAdminEvents(
         priority: b.priority,
         mustDo: b.mustDo,
       }));
+
+      // Preserve blocks from other dates; replace only the selected date's blocks.
+      const otherDates = state.plan.filter((b) => b.dateKey !== dateKey);
+      const plan = [...otherDates, ...newBlocks];
 
       dispatch({ type: 'ReplacePlan', plan });
       showToast(t('toast.templateApplied', { name: template.name }));
@@ -526,6 +638,16 @@ export function bindAdminEvents(
       const to = direction === 'up' ? idx - 1 : idx + 1;
       dispatch({ type: 'ReorderPlanItem', from, to });
     }
+  });
+
+  // ----- Go to Morning (gated on full-day completeness) -----
+  container.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const btn = target.closest<HTMLElement>('[data-role="go-morning"]');
+    if (!btn) return;
+    if (btn.dataset.disabled === 'true') return;
+    if (navigate) navigate('morning');
   });
 
   // ----- Add plan form (click and Enter-key delegation) -----
@@ -608,8 +730,6 @@ export function bindAdminEvents(
   });
 
   // ----- Delete all my data (two-step inline confirmation) -----
-  // Armed state is view-local: re-render rebuilds the button disarmed, and
-  // the timeout reverts it to disarmed if the second click doesn't arrive.
   let deleteArmTimeout: number | null = null;
 
   container.addEventListener('click', (event) => {
@@ -640,20 +760,20 @@ export function bindAdminEvents(
     showToast(t('toast.deleteAllDone'));
   });
 
-  // ----- Retention select → trim button disabled state -----
-  const retentionSelect = container.querySelector<HTMLSelectElement>(
-    '[data-role="retention-select"]'
-  );
-  const trimButton = container.querySelector<HTMLButtonElement>(
-    '[data-role="trim-history"]'
-  );
-  if (retentionSelect && trimButton) {
-    const syncTrimDisabled = (): void => {
-      trimButton.disabled = retentionSelect.value === 'all';
-    };
-    retentionSelect.addEventListener('change', syncTrimDisabled);
-    syncTrimDisabled();
-  }
+  // ----- Retention select → trim button disabled state (event delegation) -----
+  // Wired once at startup; survives re-renders because it's on the container.
+  container.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.dataset.role !== 'retention-select') return;
+    const select = target as HTMLSelectElement;
+    const trimButton = container.querySelector<HTMLButtonElement>(
+      '[data-role="trim-history"]'
+    );
+    if (trimButton) {
+      trimButton.disabled = select.value === 'all';
+    }
+  });
 
   // ----- Import file -----
   const fileInput = container.querySelector<HTMLInputElement>(
@@ -764,6 +884,20 @@ function handleAddPlanForm(
     startTimestamp = timeInputToTimestamp(dateKey, timeValue);
   } catch {
     setError(t('admin.plan.timeFormat'));
+    return;
+  }
+
+  const endTimestamp = startTimestamp + durValue * 60_000;
+  const [y, mo, d] = dateKey.split('-').map(Number);
+  const dayAnchor = Date.UTC(y, mo - 1, d, state.settings.dayStartHour, 0, 0);
+  const dayWindowEnd = dayAnchor + 1440 * 60_000;
+
+  if (
+    startTimestamp < dayAnchor ||
+    startTimestamp >= dayWindowEnd ||
+    endTimestamp > dayWindowEnd
+  ) {
+    setError(t('admin.plan.outOfDayRange'));
     return;
   }
 

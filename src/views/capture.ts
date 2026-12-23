@@ -1,4 +1,5 @@
-﻿import type { AppState, RealityEntry } from '../domain/types';
+﻿// src/views/capture.ts
+import type { AppState, RealityEntry } from '../domain/types';
 import type { Store } from '../state/store';
 import { formatTimestamp, computeDurationMins } from '../domain/time';
 import { isPastKey } from '../domain/dates';
@@ -14,15 +15,9 @@ const VALID_CATEGORIES = [
 
 const DURATION_CHIPS = [5, 10, 15, 30, 60] as const;
 
-let timerInterval: ReturnType<typeof setInterval> | null = null;
+// Timer interval, clearTimerInterval, and formatElapsed were removed with the
+// timer UI. pendingUndo is preserved for the undo toast.
 let pendingUndo: { entry: RealityEntry; index: number } | null = null;
-
-function clearTimerInterval(): void {
-  if (timerInterval !== null) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
-}
 
 function timeInputToTimestamp(dateKey: string, timeValue: string): number {
   const [hh, mm] = timeValue.split(':').map(Number);
@@ -59,15 +54,6 @@ function newId(): string {
   return `r-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function formatElapsed(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const hh = Math.floor(totalSec / 3600);
-  const mm = Math.floor((totalSec % 3600) / 60);
-  const ss = totalSec % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return hh > 0 ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
-}
-
 function hourLabel(hour: number): string {
   const start = String(hour).padStart(2, '0');
   const end = String((hour + 1) % 24).padStart(2, '0');
@@ -80,99 +66,11 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
 
   container.textContent = '';
 
-  clearTimerInterval();
-
   const selected = state.selectedDateKey;
   const readOnly = isPastKey(selected) && !state.editOverride;
   const reality = state.reality.filter((e) => e.dateKey === selected);
 
-  // ----- Timer section -----
-  const timerSection = document.createElement('section');
-  timerSection.className = 'timer-section';
-  timerSection.dataset.role = 'timer-section';
-
-  if (readOnly) {
-    const gate = document.createElement('p');
-    gate.className = 'gate-hint';
-    gate.textContent = t('admin.gateHint');
-    timerSection.appendChild(gate);
-  } else if (state.activeTimer === null) {
-    const timerTitle = document.createElement('h2');
-    timerTitle.textContent = t('capture.timer.heading');
-    timerSection.appendChild(timerTitle);
-
-    const timerDesc = document.createElement('input');
-    timerDesc.type = 'text';
-    timerDesc.placeholder = t('capture.timer.placeholder');
-    timerDesc.dataset.role = 'timer-desc';
-    timerSection.appendChild(timerDesc);
-
-    const timerCatRow = document.createElement('div');
-    timerCatRow.className = 'subcat-chips';
-    timerCatRow.dataset.role = 'timer-category-row';
-    for (const category of VALID_CATEGORIES) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'subcat-chip';
-      chip.textContent = category;
-      chip.dataset.subcat = category;
-      chip.dataset.role = 'timer-category-chip';
-      timerCatRow.appendChild(chip);
-    }
-    timerSection.appendChild(timerCatRow);
-
-    const timerErr = document.createElement('p');
-    timerErr.className = 'form-error';
-    timerErr.dataset.role = 'timer-error';
-    timerErr.hidden = true;
-    timerSection.appendChild(timerErr);
-
-    const startBtn = document.createElement('button');
-    startBtn.type = 'button';
-    startBtn.textContent = t('capture.timer.start');
-    startBtn.dataset.role = 'timer-start';
-    timerSection.appendChild(startBtn);
-  } else {
-    const timerTitle = document.createElement('h2');
-    timerTitle.textContent = t('capture.timer.runningHeading');
-    timerSection.appendChild(timerTitle);
-
-    const runningDesc = document.createElement('p');
-    runningDesc.className = 'timer-running-desc';
-    runningDesc.textContent =
-      state.activeTimer.description || t('capture.timer.noDescription');
-    timerSection.appendChild(runningDesc);
-
-    const runningMeta = document.createElement('p');
-    runningMeta.className = 'timer-running-meta';
-    runningMeta.textContent = t('capture.timer.runningMeta', {
-      category: state.activeTimer.category,
-      type: state.activeTimer.planned
-        ? t('common.planned')
-        : t('common.unplanned'),
-    });
-    timerSection.appendChild(runningMeta);
-
-    const elapsed = document.createElement('p');
-    elapsed.className = 'timer-elapsed';
-    const startMs = state.activeTimer.startTimestamp;
-    elapsed.textContent = formatElapsed(Date.now() - startMs);
-    timerSection.appendChild(elapsed);
-
-    timerInterval = setInterval(() => {
-      elapsed.textContent = formatElapsed(Date.now() - startMs);
-    }, 1000);
-
-    const stopBtn = document.createElement('button');
-    stopBtn.type = 'button';
-    stopBtn.textContent = t('capture.timer.stop');
-    stopBtn.dataset.role = 'timer-stop';
-    timerSection.appendChild(stopBtn);
-  }
-
-  container.appendChild(timerSection);
-
-  // ----- Form -----
+  // ----- Form (no timer section) -----
   const form = document.createElement('div');
   form.className = 'capture-form';
   form.dataset.role = 'capture-form';
@@ -293,27 +191,57 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   form.appendChild(chipsRow);
   form.appendChild(durationBadge);
 
-  const typeRow = document.createElement('div');
-  typeRow.className = 'capture-toggle';
-  typeRow.dataset.role = 'entry-type-toggle';
-  const plannedBtn = document.createElement('button');
-  plannedBtn.type = 'button';
-  plannedBtn.className = 'capture-toggle-btn';
-  plannedBtn.textContent = t('common.planned');
-  plannedBtn.dataset.typeValue = 'planned';
-  if (readOnly) plannedBtn.disabled = true;
-  typeRow.appendChild(plannedBtn);
+  // ----- Planned picker (replaces the planned/unplanned toggle) -----
+  const pickerField = document.createElement('div');
+  pickerField.className = 'capture-form-field capture-planned-picker-field';
 
-  const unplannedBtn = document.createElement('button');
-  unplannedBtn.type = 'button';
-  unplannedBtn.className = 'capture-toggle-btn active';
-  unplannedBtn.textContent = t('common.unplanned');
-  unplannedBtn.dataset.typeValue = 'unplanned';
-  if (readOnly) unplannedBtn.disabled = true;
-  typeRow.appendChild(unplannedBtn);
+  const pickerLabel = document.createElement('span');
+  pickerLabel.className = 'capture-label';
+  pickerLabel.textContent = t('capture.planned.pickerLabel');
+  pickerField.appendChild(pickerLabel);
 
-  form.appendChild(typeRow);
+  const picker = document.createElement('select');
+  picker.className = 'capture-planned-picker';
+  picker.dataset.role = 'planned-picker';
+  if (readOnly) picker.disabled = true;
 
+  const dayPlan = state.plan
+    .filter((b) => b.dateKey === selected)
+    .sort((a, b) => a.startTimestamp - b.startTimestamp);
+
+  if (dayPlan.length === 0) {
+    const noPlanOpt = document.createElement('option');
+    noPlanOpt.value = '';
+    noPlanOpt.textContent = t('capture.planned.noPlan');
+    picker.appendChild(noPlanOpt);
+    picker.disabled = true;
+  } else {
+    const noneOpt = document.createElement('option');
+    noneOpt.value = '';
+    noneOpt.textContent = t('capture.planned.none');
+    picker.appendChild(noneOpt);
+
+    for (const block of dayPlan) {
+      const opt = document.createElement('option');
+      opt.value = block.id;
+      opt.textContent = t('capture.planned.option', {
+        time: formatTimestamp(block.startTimestamp, '12h'),
+        label: block.label,
+        category: block.category,
+      });
+      picker.appendChild(opt);
+    }
+  }
+  pickerField.appendChild(picker);
+
+  const pickerHint = document.createElement('p');
+  pickerHint.className = 'capture-planned-hint';
+  pickerHint.textContent = t('capture.planned.timesHint');
+  pickerField.appendChild(pickerHint);
+
+  form.appendChild(pickerField);
+
+  // ----- Category chips -----
   const categoryRow = document.createElement('div');
   categoryRow.className = 'capture-subcats';
   categoryRow.dataset.role = 'category-row';
@@ -328,13 +256,28 @@ export function renderCaptureZone(state: AppState, root?: HTMLElement): void {
   }
   form.appendChild(categoryRow);
 
+  // ----- Action row: MUST button + submit -----
+  const actionRow = document.createElement('div');
+  actionRow.className = 'capture-actions';
+
+  const mustBtn = document.createElement('button');
+  mustBtn.type = 'button';
+  mustBtn.className = 'capture-must-btn';
+  mustBtn.dataset.role = 'must-toggle';
+  mustBtn.setAttribute('aria-pressed', 'false');
+  mustBtn.textContent = t('capture.must.label');
+  if (readOnly) mustBtn.disabled = true;
+  actionRow.appendChild(mustBtn);
+
   const submit = document.createElement('button');
   submit.type = 'button';
   submit.textContent = t('capture.submit');
   submit.dataset.role = 'submit';
   submit.className = 'btn-log';
   if (readOnly) submit.disabled = true;
-  form.appendChild(submit);
+  actionRow.appendChild(submit);
+
+  form.appendChild(actionRow);
 
   container.appendChild(form);
 
@@ -458,6 +401,13 @@ function renderFeedCard(entry: RealityEntry, index: number, readOnly: boolean): 
     : t('common.unplanned');
   content.appendChild(plannedBadge);
 
+  if (entry.must === true) {
+    const mustBadge = document.createElement('span');
+    mustBadge.className = 'feed-must-badge';
+    mustBadge.textContent = t('capture.must.badge');
+    content.appendChild(mustBadge);
+  }
+
   if (!readOnly) {
     const actions = document.createElement('div');
     actions.className = 'feed-actions';
@@ -521,6 +471,19 @@ export function bindCaptureEvents(
     }
   }
 
+  function setMustButtonState(
+    form: HTMLElement,
+    on: boolean,
+    disabled: boolean
+  ): void {
+    const mustBtn = form.querySelector<HTMLButtonElement>('[data-role="must-toggle"]');
+    if (!mustBtn) return;
+    mustBtn.disabled = disabled;
+    mustBtn.classList.toggle('must-active', on && !disabled);
+    mustBtn.setAttribute('aria-pressed', on && !disabled ? 'true' : 'false');
+    form.dataset.must = on && !disabled ? 'true' : 'false';
+  }
+
   container.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -529,49 +492,18 @@ export function bindCaptureEvents(
     const state = getState();
     if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
 
-    // ----- Timer category chips -----
-    const catChip = target.closest<HTMLElement>('[data-role="timer-category-chip"]');
-    if (catChip) {
-      const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
-      timerSection
-        ?.querySelectorAll('[data-role="timer-category-chip"]')
-        .forEach((c) => c.classList.remove('selected'));
-      catChip.classList.add('selected');
-      return;
-    }
-
-    // ----- Timer start -----
-    const startBtn = target.closest<HTMLElement>('[data-role="timer-start"]');
-    if (startBtn) {
-      const timerSection = container.querySelector<HTMLElement>('[data-role="timer-section"]');
-      if (state.activeTimer !== null) {
-        const err = timerSection?.querySelector<HTMLElement>('[data-role="timer-error"]');
-        if (err) {
-          err.textContent = t('capture.timer.stopFirst');
-          err.hidden = false;
-        }
+    // ----- MUST toggle -----
+    const mustBtn = target.closest<HTMLElement>('[data-role="must-toggle"]');
+    if (mustBtn) {
+      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+      if (!form) return;
+      const picker = form.querySelector<HTMLSelectElement>('[data-role="planned-picker"]');
+      if (picker && picker.value !== '') {
+        // Button is disabled in this state; do nothing defensively.
         return;
       }
-      const desc = timerSection?.querySelector<HTMLInputElement>('[data-role="timer-desc"]');
-      const selectedCat = timerSection?.querySelector<HTMLElement>(
-        '[data-role="timer-category-chip"].selected'
-      );
-      const description = desc?.value.trim() ?? '';
-      const category = selectedCat?.dataset.subcat ?? 'other';
-      dispatch({
-        type: 'StartTimer',
-        description,
-        category,
-        planned: false,
-      });
-      return;
-    }
-
-    // ----- Timer stop -----
-    const stopBtn = target.closest<HTMLElement>('[data-role="timer-stop"]');
-    if (stopBtn) {
-      dispatch({ type: 'StopTimer', endTimestamp: Date.now() });
-      TelegramBridge.hapticLight();
+      const isOn = form.dataset.must === 'true';
+      setMustButtonState(form, !isOn, false);
       return;
     }
 
@@ -587,13 +519,22 @@ export function bindCaptureEvents(
       const start = form.querySelector<HTMLInputElement>('[data-role="start"]');
       const end = form.querySelector<HTMLInputElement>('[data-role="end"]');
       const selectedCategory = form.querySelector<HTMLElement>('.capture-subcat.active');
-      const selectedType = form.querySelector<HTMLElement>('.capture-toggle-btn.active');
+      const picker = form.querySelector<HTMLSelectElement>('[data-role="planned-picker"]');
 
       const descValue = desc?.value.trim() ?? '';
       const startValue = start?.value ?? '';
       const endValue = end?.value ?? '';
       const category = selectedCategory?.dataset.subcat ?? 'other';
-      const planned = (selectedType?.dataset.typeValue ?? 'unplanned') === 'planned';
+
+      const pickerValue = picker?.value ?? '';
+      const plannedBlockId = pickerValue === '' ? null : pickerValue;
+      const planned = plannedBlockId !== null;
+      const mustActive = form.dataset.must === 'true';
+
+      if (mustActive && plannedBlockId !== null) {
+        fieldError('desc', t('capture.error.mustOnlyUnplanned'));
+        return;
+      }
 
       let hasError = false;
 
@@ -627,6 +568,8 @@ export function bindCaptureEvents(
         return;
       }
 
+      const must = mustActive && plannedBlockId === null;
+
       const editingIdxRaw = form.dataset.editingIndex;
 
       if (editingIdxRaw !== undefined) {
@@ -642,6 +585,8 @@ export function bindCaptureEvents(
             description: descValue,
             planned,
             category,
+            plannedBlockId,
+            must,
             source: original.source,
           };
           dispatch({ type: 'DeleteRealityEntry', index: editingIdx });
@@ -656,6 +601,8 @@ export function bindCaptureEvents(
             description: descValue,
             planned,
             category,
+            plannedBlockId,
+            must,
             source: 'manual',
           };
           dispatch({ type: 'AddRealityEntry', entry });
@@ -673,18 +620,19 @@ export function bindCaptureEvents(
           description: descValue,
           planned,
           category,
+          plannedBlockId,
+          must,
           source: 'manual',
         };
         dispatch({ type: 'AddRealityEntry', entry });
         TelegramBridge.hapticLight();
       }
 
+      // Reset form state after a successful log.
       form.querySelectorAll('.capture-subcat.active').forEach((c) => c.classList.remove('active'));
-      const unplannedToggle = form.querySelector<HTMLElement>('[data-type-value="unplanned"]');
-      if (unplannedToggle) {
-        form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-        unplannedToggle.classList.add('active');
-      }
+      if (picker) picker.value = '';
+      delete form.dataset.autoDesc;
+      setMustButtonState(form, false, false);
       clearAllFieldErrors();
       return;
     }
@@ -750,16 +698,6 @@ export function bindCaptureEvents(
       return;
     }
 
-    // ----- Planned / Unplanned toggle -----
-    const typeBtn = target.closest<HTMLElement>('.capture-toggle-btn');
-    if (typeBtn) {
-      const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
-      if (!form) return;
-      form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-      typeBtn.classList.add('active');
-      return;
-    }
-
     // ----- Feed: edit -----
     const editBtn = target.closest<HTMLElement>('[data-role="edit"]');
     if (editBtn) {
@@ -773,21 +711,29 @@ export function bindCaptureEvents(
       const descInput = form.querySelector<HTMLInputElement>('[data-role="desc"]');
       const startInput = form.querySelector<HTMLInputElement>('[data-role="start"]');
       const endInput = form.querySelector<HTMLInputElement>('[data-role="end"]');
+      const picker = form.querySelector<HTMLSelectElement>('[data-role="planned-picker"]');
 
       if (descInput) descInput.value = entry.description;
       if (startInput) startInput.value = timestampToTimeInput(entry.startTimestamp);
       if (endInput) endInput.value = timestampToTimeInput(entry.endTimestamp);
-
-      form.querySelectorAll('.capture-toggle-btn').forEach((b) => b.classList.remove('active'));
-      const typeValue = entry.planned ? 'planned' : 'unplanned';
-      const typeBtnEl = form.querySelector<HTMLElement>(`[data-type-value="${typeValue}"]`);
-      if (typeBtnEl) typeBtnEl.classList.add('active');
 
       form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
       const chipEl = form.querySelector<HTMLElement>(
         `.capture-subcat[data-subcat="${entry.category}"]`
       );
       if (chipEl) chipEl.classList.add('active');
+
+      const linkedId = entry.plannedBlockId ?? '';
+      if (picker) {
+        picker.value = linkedId;
+        if (picker.value !== linkedId) {
+          // The referenced block no longer exists; fall back to "".
+          picker.value = '';
+        }
+      }
+
+      const mustState = entry.must === true;
+      setMustButtonState(form, mustState, linkedId !== '');
 
       form.dataset.editingIndex = String(idx);
       setSubmitLabel('Update');
@@ -821,6 +767,57 @@ export function bindCaptureEvents(
         pendingUndo = null;
       }, 3000);
       return;
+    }
+  });
+
+  // ----- Delegated change listener (planned picker) -----
+  container.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.dataset.role !== 'planned-picker') return;
+    if (!getState) return;
+
+    const state = getState();
+    if (isPastKey(state.selectedDateKey) && !state.editOverride) return;
+
+    const picker = target as HTMLSelectElement;
+    const form = container.querySelector<HTMLElement>('[data-role="capture-form"]');
+    if (!form) return;
+
+    const descInput = form.querySelector<HTMLInputElement>('[data-role="desc"]');
+
+    if (picker.value !== '') {
+      const block = state.plan.find((b) => b.id === picker.value);
+      if (!block) return;
+
+      // Prefill description if empty or still auto-filled from a prior pick.
+      if (descInput) {
+        const autoDesc = form.dataset.autoDesc;
+        if (descInput.value.trim() === '' || descInput.value === autoDesc) {
+          descInput.value = block.label;
+          form.dataset.autoDesc = block.label;
+        }
+      }
+
+      // Activate the matching category chip.
+      form.querySelectorAll('.capture-subcat').forEach((c) => c.classList.remove('active'));
+      const chipEl = form.querySelector<HTMLElement>(
+        `.capture-subcat[data-subcat="${block.category}"]`
+      );
+      if (chipEl) chipEl.classList.add('active');
+
+      // MUST cannot apply to a planned entry.
+      setMustButtonState(form, false, true);
+    } else {
+      // Cleared the picker.
+      if (descInput) {
+        const autoDesc = form.dataset.autoDesc;
+        if (autoDesc !== undefined && descInput.value === autoDesc) {
+          descInput.value = '';
+        }
+        delete form.dataset.autoDesc;
+      }
+      setMustButtonState(form, false, false);
     }
   });
 }

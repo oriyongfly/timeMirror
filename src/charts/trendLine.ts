@@ -88,7 +88,7 @@ export function drawTrendLine(
         `${LEFT_MARGIN + PLOT_W},${bandBottom}`,
         `${LEFT_MARGIN},${bandBottom}`,
       ].join(' '),
-      fill: 'rgba(0, 128, 0, 0.12)',
+      fill: 'rgba(0, 200, 100, 0.12)',
       class: 'trend-band',
     });
     svg.appendChild(band);
@@ -99,7 +99,7 @@ export function drawTrendLine(
       y1: yFor(avg),
       x2: LEFT_MARGIN + PLOT_W,
       y2: yFor(avg),
-      stroke: '#999',
+      stroke: 'rgba(255,255,255,0.3)',
       'stroke-width': 1,
       'stroke-dasharray': '4 3',
       class: 'trend-average',

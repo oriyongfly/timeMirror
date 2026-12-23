@@ -16,6 +16,16 @@ export interface PlanBlock {
   templateOrigin?: string;
 }
 
+export type UnplannedReason =
+  | 'PEER_PRESSURE'
+  | 'CARELESSNESS'
+  | 'FORGOT_TO_CHECK_PAGE'
+  | 'FATIGUE'
+  | 'EMERGENCY'
+  | 'PROCRASTINATION'
+  | 'DISTRACTION'
+  | 'OTHER';
+
 export interface RealityEntry {
   id: string;
   dateKey: string;
@@ -25,6 +35,10 @@ export interface RealityEntry {
   planned: boolean;
   category: string;
   linkedPlanBlockId?: string;
+  plannedBlockId?: string | null;
+  must?: boolean;
+  unplannedReason?: UnplannedReason;
+  unplannedReasonNote?: string;
   source: EntrySource;
 }
 
@@ -94,6 +108,8 @@ export interface DailySummary {
   highestFailureHour: number | null;
   totalPlannedMins: number;
   totalRealityMins: number;
+  performanceScore?: number;
+  captureCompleteness?: number;
 }
 
 export type ExperimentMetric =

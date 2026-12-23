@@ -7,6 +7,7 @@
   DailySummary,
   Experiment,
   Template,
+  UnplannedReason,
 } from '../domain/types';
 import type { StorageAdapter } from '../storage/interface';
 import { loadData, saveData, cloneDefault, wipeAll } from '../storage/localStorage';
@@ -39,6 +40,8 @@ export type AppAction =
   | { type: 'ToggleEditOverride' }
   | { type: 'TrimHistoryBefore'; cutoffDateKey: string }
   | { type: 'ApplyTemplateToWeek'; template: Template; startDateKey: string }
+  | { type: 'SetUnplannedReason'; index: number; reason: UnplannedReason; note?: string }
+  | { type: 'SetPerformance'; dateKey: string; score: number; captureCompleteness: number }
   | { type: 'DeleteAllData' };
 
 // ----- Reducer -----
@@ -348,6 +351,35 @@ export function reducer(state: AppState, action: AppAction): AppState {
       // new meta timestamps, selected date reset to today, morning view.
       // `wipeAll` is invoked by the save path; the reducer stays pure.
       return cloneDefault();
+    }
+  
+    case 'SetUnplannedReason': {
+      if (action.index < 0 || action.index >= state.reality.length) return state;
+      const reality = state.reality.slice();
+      const existing = reality[action.index];
+      reality[action.index] = {
+        ...existing,
+        unplannedReason: action.reason,
+        unplannedReasonNote:
+          action.note !== undefined && action.note !== ''
+            ? action.note
+            : undefined,
+      };
+      return { ...state, reality };
+    }
+
+    case 'SetPerformance': {
+      const idx = state.summaries.findIndex(
+        (s) => s.dateKey === action.dateKey
+      );
+      if (idx === -1) return state;
+      const summaries = state.summaries.slice();
+      summaries[idx] = {
+        ...summaries[idx],
+        performanceScore: action.score,
+        captureCompleteness: action.captureCompleteness,
+      };
+      return { ...state, summaries };
     }
 
     default:

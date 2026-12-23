@@ -41,7 +41,32 @@ export const en = {
   'toast.deleteAllDone': 'All data deleted.',
 
   // ----- Capture view -----
-
+  // ----- Capture view -----
+  'capture.form.heading': 'Log activity',
+  'capture.form.descPlaceholder': 'What did you just do?',
+  'capture.preset.now': 'Now',
+  'capture.preset.fiveAgo': '5 min ago',
+  'capture.preset.afterLast': 'After last entry',
+  'capture.submit': 'Log',
+  'capture.submitUpdate': 'Update',
+  'capture.feed.empty': 'No entries yet. Start logging your day.',
+  'capture.feed.groupTotal': '{mins}m total',
+  'capture.feed.cardMeta': '{start} – {end} · {mins}m · {category}',
+  'capture.planned.pickerLabel': 'From planned activities?',
+  'capture.planned.none': 'Not from plan',
+  'capture.planned.noPlan': 'No plan for this day',
+  'capture.planned.option': '{time} · {label} · {category}',
+  'capture.planned.timesHint':
+    'Enter the actual start and end time yourself — we do not auto-fill planned times.',
+  'capture.must.label': 'MUST',
+  'capture.must.badge': 'MUST',
+  'capture.error.startFirst': 'Set a start time first.',
+  'capture.error.descEmpty': 'Description cannot be empty.',
+  'capture.error.startRequired': 'Start time is required.',
+  'capture.error.endRequired': 'End time is required.',
+  'capture.error.timeFormat': 'Times must be in HH:MM format.',
+  'capture.error.endAfterStart': 'End time must be after start time.',
+  'capture.error.mustOnlyUnplanned': 'MUST can only be set on unplanned entries.',
   // ----- Week view -----
   'week.heading': 'Week: {from} to {to}',
   'week.total.planned': 'Planned: {mins} mins',
@@ -100,6 +125,14 @@ export const en = {
   'admin.reality.row': '{start} – {end} · {description} · {category}',
   'admin.gateHint':
     'Viewing a past day (read-only). Use the date bar to unlock editing.',
+  'admin.plan.gateTitle': 'Plan Your Full Day',
+  'admin.plan.gateProgress': '{covered} of 1440 minutes planned',
+  'admin.plan.gateHint': 'All 1440 minutes must be planned before you can go to Morning.',
+  'admin.plan.complete': 'Full day planned — ready for Morning.',
+  'admin.plan.goMorning': 'Go to Morning',
+  'admin.plan.missingGaps': 'Missing: {gaps}',
+  'admin.plan.outOfDayRange': "Block must fall within today's 24-hour window.",
+  'admin.plan.schedulePreviewTitle': 'Day Schedule',
   'admin.data.heading': 'Data',
   'admin.data.export': 'Export',
   'admin.data.exportCsvLog': 'Export CSV (log)',
@@ -156,34 +189,17 @@ export const en = {
   'common.planned': 'Planned',
   'common.unplanned': 'Unplanned',
 
-  // ----- Capture (additions) -----
-  'capture.timer.heading': 'Timer',
-  'capture.timer.placeholder': 'Activity name',
-  'capture.timer.start': 'Start',
-  'capture.timer.stop': 'Stop',
-  'capture.timer.runningHeading': 'Timer running',
-  'capture.timer.noDescription': '(no description)',
-  'capture.timer.runningMeta': 'Category: {category} · {type}',
-  'capture.timer.stopFirst': 'Stop the current activity first.',
-  'capture.form.heading': 'Log activity',
-  'capture.form.descPlaceholder': 'What did you just do?',
-  'capture.preset.now': 'Now',
-  'capture.preset.fiveAgo': '5 min ago',
-  'capture.preset.afterLast': 'After last entry',
-  'capture.submit': 'Log',
-  'capture.submitUpdate': 'Update',
-  'capture.feed.empty': 'No entries yet. Start logging your day.',
-  'capture.feed.groupTotal': '{mins}m total',
-  'capture.feed.cardMeta': '{start} – {end} · {mins}m · {category}',
-  'capture.error.startFirst': 'Set a start time first.',
-  'capture.error.descEmpty': 'Description cannot be empty.',
-  'capture.error.startRequired': 'Start time is required.',
-  'capture.error.endRequired': 'End time is required.',
-  'capture.error.timeFormat': 'Times must be in HH:MM format.',
-  'capture.error.endAfterStart': 'End time must be after start time.',
 
   // ----- Morning -----
   'morning.empty': 'No plan for today. Add items in Admin.',
+  'morning.gate.title': 'Plan Your Full Day',
+  'morning.gate.progress': '{covered} of 1440 minutes planned',
+  'morning.gate.fill': 'Complete Your Plan',
+  'morning.gate.missing': 'Missing: {gaps}',
+  'morning.heading': "Today's Plan",
+  'morning.subline': 'Your plan for {date}',
+  'morning.complete': 'Plan is complete — go capture what actually happens.',
+  'morning.goCapture': 'Start Capturing',
 
   // ----- Night -----
   'night.empty': 'Log some entries during the day to see your review.',
@@ -206,6 +222,49 @@ export const en = {
   'night.experiment.noResult': 'No result recorded.',
   'night.experiment.honesty': '2 weeks is a small sample.',
   'night.experiment.insufficient': 'Insufficient data for a comparison.',
+    // ----- Night gate & performance -----
+  'night.gate.title': 'Capture Your Full Day',
+  'night.gate.progress': '{covered} of 24 hours captured',
+  'night.gate.fill': 'Fill Captured Activities',
+
+  'night.performance.heading': 'Performance',
+  'night.performance.score': 'Score: {score}/100',
+  'night.performance.component.planAdherence': 'Plan Adherence',
+  'night.performance.component.captureCompleteness': 'Capture Completeness',
+  'night.performance.component.unplannedControl': 'Unplanned Control',
+  'night.performance.component.consistency': 'Consistency',
+
+  'night.stats.plannedHrs': 'Planned hrs',
+  'night.stats.capturedHrs': 'Captured hrs',
+  'night.stats.unplannedHrs': 'Unplanned hrs',
+  'night.stats.executionPct': 'Execution %',
+
+  'night.timeline.heading': '24-Hour Timeline',
+  'night.execDonut.heading': 'Plan Execution',
+
+  'night.why.heading': 'Why Did Unplanned Activities Happen?',
+  'night.why.toggle': 'Edit reasons',
+  'night.why.save': 'Save',
+  'night.why.allDone': 'All unplanned activities have a reason.',
+  'night.why.saved': 'Reason saved',
+
+  'night.reasons.heading': 'Unplanned Reasons',
+  'night.leaks.heading': 'Top Leaks',
+  'night.leaks.item': '{reason}: {pct}%',
+
+  'night.trend.heading': '7-Day Performance Trend',
+  'night.streak.label': '{n} days fully captured',
+
+  // ----- Unplanned reason labels -----
+  'night.reason.PEER_PRESSURE': 'Peer pressure',
+  'night.reason.CARELESSNESS': 'Carelessness',
+  'night.reason.FORGOT_TO_CHECK_PAGE': 'Forgot to check page',
+  'night.reason.FATIGUE': 'Fatigue',
+  'night.reason.EMERGENCY': 'Emergency',
+  'night.reason.PROCRASTINATION': 'Procrastination',
+  'night.reason.DISTRACTION': 'Distraction',
+  'night.reason.OTHER': 'Other',
+  'night.reason.NONE': 'No reason given',
 
   // ----- Charts -----
   'chart.common.empty': 'No entries logged yet',
@@ -281,4 +340,34 @@ export const en = {
   'chart.monthCalendar.colState': 'State',
   'chart.monthCalendar.stateData': 'data',
   'chart.monthCalendar.stateNoData': 'no-data',
+
+
+  // ----- Analysis view -----
+  'analysis.range.7d': 'Last 7 days',
+  'analysis.range.30d': 'Last 30 days',
+  'analysis.range.90d': 'Last 90 days',
+  'analysis.range.all': 'All time',
+  'analysis.range.from': 'From',
+  'analysis.range.to': 'To',
+  'analysis.range.badge': '{days} days · {entries} entries',
+  'analysis.headline.adherence': 'Overall plan adherence',
+  'analysis.headline.delta': '{pts} pts vs previous {days}d',
+  'analysis.hourly.heatmap.title': 'Adherence by hour and weekday',
+  'analysis.hourly.line.title': 'Adherence by hour',
+  'analysis.hourly.tooltip': 'Hour {hour}, {weekday}: {pct}%',
+  'analysis.reasons.area.title': 'Unplanned reasons over the day',
+  'analysis.reasons.heatmap.title': 'Reasons by hour',
+  'analysis.reasons.metric.minutes': 'Minutes',
+  'analysis.reasons.metric.count': 'Count',
+  'analysis.reasons.unknown': 'No reason given',
+  'analysis.drift.title': 'Reason share drift',
+  'analysis.drift.other': 'Other',
+  'analysis.leaks.hours.title': 'Top leak hours',
+  'analysis.leaks.reasons.title': 'Top leak reasons',
+  'analysis.must.title': 'MUST ratio',
+  'analysis.scatter.title': 'Deviation scatter',
+  'analysis.deviation.title': 'Deviation',
+  'analysis.empty.range': 'No data in this range',
+
+
 } as const;

@@ -91,7 +91,7 @@ export function drawGantt(
     width: TIMELINE_W,
     height: BAR_H,
     fill: 'none',
-    stroke: '#999',
+    stroke: 'rgba(255,255,255,0.2)',
     'stroke-width': 1,
     class: 'gantt-border',
   });
@@ -109,7 +109,7 @@ export function drawGantt(
       y1: TICK_Y1,
       x2: x,
       y2: TICK_Y2,
-      stroke: '#999',
+      stroke: 'rgba(255,255,255,0.2)',
       'stroke-width': 1,
       class: 'gantt-tick',
     });
@@ -174,7 +174,7 @@ export function drawGantt(
 
     if (bar.type === 'gap') {
       rect.setAttribute('stroke-dasharray', '3 2');
-      rect.setAttribute('stroke', '#999');
+      rect.setAttribute('stroke', 'rgba(255,255,255,0.25)');
     }
 
     const title = svgEl('title');

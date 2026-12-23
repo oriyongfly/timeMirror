@@ -82,7 +82,7 @@ export function drawWaterfall(
     x2: VIEW_W,
     y2: BASELINE_Y,
     class: 'waterfall-baseline',
-    stroke: '#999',
+    stroke: 'rgba(255,255,255,0.2)',
     'stroke-width': 1,
   });
   svg.appendChild(baseline);

@@ -8,7 +8,8 @@ import { renderAdmin, bindAdminEvents } from './views/admin';
 import { TelegramBridge } from './telegram/index';
 import { buildDailySummary } from './analytics/dailySummary';
 import { renderDateBar, bindDateBarEvents } from './ui/dateBar';
-import { renderWeek, bindWeekEvents } from './views/week';
+import { computePerformance } from './analytics/performance';
+import { renderAnalysis, bindAnalysisEvents } from './views/analysis';
 
 async function registerServiceWorker(): Promise<void> {
   if (!import.meta.env.PROD) return;
@@ -70,24 +71,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     morning: document.getElementById('view-morning'),
     capture: document.getElementById('view-capture'),
     night: document.getElementById('view-night'),
-    week: document.getElementById('view-week'),
+    analysis: document.getElementById('view-analysis'),
     admin: document.getElementById('view-admin'),
   };
 
-  // Mount the date bar above the views.
-  const mainEl = document.querySelector('main');
-  let dateBarContainer: HTMLElement | null = null;
-  if (mainEl) {
-    dateBarContainer = document.createElement('div');
-    dateBarContainer.id = 'date-bar';
-    mainEl.insertBefore(dateBarContainer, mainEl.firstChild);
-  }
+  // Date bar lives in the header, above the nav (pre-rendered in index.html).
+  const dateBarContainer = document.getElementById('date-bar');
 
-  if (roots.morning) bindMorningEvents(roots.morning, store.dispatch);
+  if (roots.morning) bindMorningEvents(roots.morning, store.dispatch, (view) => {
+    showView(view);
+    store.dispatch({ type: 'SetView', view });
+    updateNativeControls(view);
+  });
   if (roots.capture) bindCaptureEvents(roots.capture, store.dispatch, store.getState);
-  if (roots.night) bindNightEvents(roots.night, store.dispatch, store.getState);
-  if (roots.week) bindWeekEvents(roots.week, store.dispatch, store.getState);
-  if (roots.admin) bindAdminEvents(roots.admin, store.dispatch, store.getState);
+  if (roots.night) bindNightEvents(roots.night, store.dispatch, store.getState, (view) => {
+    showView(view);
+    store.dispatch({ type: 'SetView', view });
+    updateNativeControls(view);
+  });
+  if (roots.admin) bindAdminEvents(roots.admin, store.dispatch, store.getState, (view) => {
+    showView(view);
+    store.dispatch({ type: 'SetView', view });
+    updateNativeControls(view);
+  });
+  if (roots.analysis) bindAnalysisEvents(roots.analysis, store.dispatch, store.getState);
   if (dateBarContainer) bindDateBarEvents(dateBarContainer, store.dispatch);
 
   function renderView(view: keyof typeof roots, state: ReturnType<typeof store.getState>): void {
@@ -98,7 +105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       case 'capture': renderCaptureZone(state, root); break;
       case 'night': renderNight(state, root); break;
       case 'admin': renderAdmin(state, root); break;
-      case 'week': renderWeek(state, root); break;
+      case 'analysis': renderAnalysis(state, root); break;
     }
   }
 
@@ -115,7 +122,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       morning: 'morning',
       capture: 'day',
       night: 'night',
-      week: 'week',
+      analysis: 'analysis',
       admin: 'admin',
     };
     document.body.className = bodyClassMap[view] ?? '';
@@ -180,6 +187,50 @@ document.addEventListener('DOMContentLoaded', async () => {
         state.settings
       );
       store.dispatch({ type: 'AddSummary', summary });
+
+      // Compute and persist performance for the day being left.
+      const perf = computePerformance(
+        state.plan,
+        state.reality,
+        dateKey,
+        state.summaries
+      );
+      const coveredHours = (() => {
+        const [y, mo, d] = dateKey.split('-').map(Number);
+        const dayStart = Date.UTC(y, mo - 1, d, 0, 0, 0);
+        let covered = 0;
+        for (let h = 0; h < 24; h += 1) {
+          const hs = dayStart + h * 3_600_000;
+          const he = hs + 3_600_000;
+          const spans: Array<[number, number]> = [];
+          for (const e of dayReality) {
+            const s = Math.max(e.startTimestamp, hs);
+            const ee = Math.min(e.endTimestamp, he);
+            if (ee > s) spans.push([s, ee]);
+          }
+          if (spans.length === 0) continue;
+          spans.sort((a, b) => a[0] - b[0]);
+          const merged: Array<[number, number]> = [];
+          for (const [s, ee] of spans) {
+            const last = merged[merged.length - 1];
+            if (last && s <= last[1]) {
+              if (ee > last[1]) last[1] = ee;
+            } else {
+              merged.push([s, ee]);
+            }
+          }
+          const totalMins =
+            merged.reduce((sum, [s, ee]) => sum + (ee - s), 0) / 60_000;
+          if (totalMins >= 60) covered += 1;
+        }
+        return covered;
+      })();
+      store.dispatch({
+        type: 'SetPerformance',
+        dateKey,
+        score: perf.score,
+        captureCompleteness: coveredHours / 24,
+      });
     }
 
     showView(view);

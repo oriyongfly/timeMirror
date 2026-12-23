@@ -77,7 +77,7 @@ export function drawExecutionBars(
     y1: BASELINE_Y,
     x2: VIEW_W - PADDING_RIGHT,
     y2: BASELINE_Y,
-    stroke: '#999',
+    stroke: 'rgba(255,255,255,0.2)',
     'stroke-width': 1,
     class: 'execution-baseline',
   });

@@ -1,0 +1,119 @@
+You are refactoring the "Morning" page of a vanilla-TypeScript daily routine
+tracker. Attached: morning.ts (target), capture.ts, night.ts, admin.ts
+(for conventions). Follow existing patterns: document.createElement, data-role
+attributes, single delegated listener in bindMorningEvents, i18n via t('...'),
+CSS classes (.schedule-*, .time-chip, .task-label).
+
+Do NOT introduce a framework. Do NOT break Capture. Do NOT modify capture.ts,
+night.ts, or admin.ts.
+
+=============================
+A. GATE: FULL-DAY PLAN REQUIRED (new behavior)
+=============================
+Mirror the Night gate, but for the PLAN side.
+
+Compute plan completeness for state.selectedDateKey using the same helper
+from the Admin refactor: ../analytics/planCompleteness.ts
+  computePlanCompleteness(plan, dateKey, state.settings.dayStartHour)
+  completeness = coveredMinutes / 1440
+
+If completeness < 1:
+  - Do NOT render the schedule list.
+  - Render a centered gate card (class .morning-gate):
+      * radial progress ring (SVG) showing completeness %
+      * text: "{coveredMinutes} of 1440 minutes planned"
+      * optionally: "Missing: {gaps}" (top 3 gaps)
+      * a primary button, data-role="fill-plan", label
+        t('morning.gate.fill') ("Fill Plan" / "Complete Your Plan")
+      * clicking it navigates to the Admin view using the existing
+        view-switch mechanism (same one Night/Admin use).
+  - Return early.
+
+If completeness === 1: render the schedule list (section B).
+
+=============================
+B. SCHEDULE LIST — READ-ONLY, TIME-ASCENDING, NO CHECKBOXES
+=============================
+Replace the current checkbox list with a plain ordered list:
+
+  <ul class="schedule-list">
+    for each plan block (sorted ascending by startTimestamp):
+      <li class="schedule-item">
+        <span class="time-chip">{12h start} – {12h end}</span>
+        <span class="task-label">{label}</span>
+        <span class="schedule-meta">{durationMins}m · {category}</span>
+      </li>
+  </ul>
+
+Rules:
+  - NO checkboxes. Remove the execution toggle UI from Morning.
+  - Sort ascending by startTimestamp (plan blocks should already be sorted,
+    but sort defensively).
+  - Do not render a "completed" state or strikethrough.
+  - Keep the list scannable: one row per block, time on the left.
+  - If a block crosses midnight relative to the day anchor, still show its
+    actual start–end times (formatTimestamp with '12h' as used today).
+
+Header above the list:
+  <h2 class="morning-heading"> t('morning.heading') </h2>
+  and a small subline: t('morning.subline') ("Your plan for {date}").
+
+Footer note (keep existing style):
+  If the plan is complete, show t('morning.complete') ("Plan is complete —
+  go capture what actually happens.") with a secondary button
+  data-role="go-capture" that navigates to Capture (optional but recommended).
+
+=============================
+C. REMOVE OLD BEHAVIOR
+=============================
+- Remove the checkbox execution toggle and the ToggleCompletion dispatch
+  from this page. The 'ToggleCompletion' action may still exist in the store
+  for other pages — do NOT delete the action or reducer case, only stop
+  using it here.
+- Remove the completion-based `done` class usage.
+- Keep bindMorningEvents as a single delegated listener; it now only needs
+  to handle [data-role="fill-plan"] and [data-role="go-capture"] (if you add
+  it). No change listener is needed anymore.
+
+=============================
+D. EVENT BINDING (bindMorningEvents)
+=============================
+Replace the existing change listener with a click listener:
+  - [data-role="fill-plan"]  -> navigate to Admin view (existing mechanism)
+  - [data-role="go-capture"] -> navigate to Capture view (existing mechanism)
+
+Keep the TelegramBridge.hapticLight() call on navigation if it feels right
+(match how other pages do it).
+
+=============================
+E. I18N
+=============================
+Add keys under "morning.":
+  gate.title, gate.progress ("{covered} of 1440 minutes planned"),
+  gate.fill, gate.missing ("Missing: {gaps}"),
+  heading, subline ("Your plan for {date}"), complete,
+  goCapture.
+Remove or stop using old keys tied to the checkbox UI (e.g. any
+"morning.toggle" style keys) only if they are not used elsewhere — check
+first and list what you removed.
+
+=============================
+F. CONSTRAINTS
+=============================
+- Reuse the radial progress ring from ../charts/radialGauge.ts (created in
+  the Night/Admin refactor). If it does not exist, create it there and share
+  it across all three pages — do NOT duplicate the SVG code in morning.ts.
+- Reuse ../analytics/planCompleteness.ts from the Admin refactor. Do NOT
+  reimplement completeness logic here.
+- Mobile-first; the list should be readable on a phone.
+- Empty state: if plan is somehow complete but has 0 blocks (impossible given
+  completeness === 1, but guard anyway), show t('morning.empty').
+- Do NOT modify capture.ts, night.ts, admin.ts.
+
+Return:
+  1. Full refactored morning.ts
+  2. Confirm which shared helpers it imports (radialGauge, planCompleteness)
+     and note if any of them still need to be created
+  3. Diff-style additions for i18n keys
+  4. Assumptions list (especially: how view switching works and how
+     state.settings.dayStartHour is read)
