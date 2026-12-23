@@ -12,6 +12,7 @@ import type { NightData } from '../../src/analytics/verdict';
 function makeNightData(overrides: Partial<NightData> = {}): NightData {
   return {
     totalPlannedMins: 300,
+    productivePlannedMins: 300,
     totalRealityMins: 300,
     plannedPercent: 80,
     avgBlockExecution: 75,
@@ -25,7 +26,6 @@ function makeNightData(overrides: Partial<NightData> = {}): NightData {
     ...overrides,
   };
 }
-
 /* ------------------------------------------------------------------ */
 /* lowPlanFidelity                                                     */
 /* ------------------------------------------------------------------ */
@@ -87,17 +87,23 @@ describe('strongFocusRun', () => {
 /* ------------------------------------------------------------------ */
 
 describe('overloadedPlan', () => {
-  it('fires when totalPlannedMins > 480', () => {
-    const result = overloadedPlan(makeNightData({ totalPlannedMins: 600 }));
+  it('fires when productivePlannedMins > 480', () => {
+    const result = overloadedPlan(
+      makeNightData({ productivePlannedMins: 600 })
+    );
     expect(result).not.toBeNull();
     expect(result!.ruleId).toBe('overloaded-plan');
     expect(result!.severity).toBe('medium');
     expect(result!.evidence).toContain('600');
   });
 
-  it('does not fire when totalPlannedMins <= 480', () => {
-    expect(overloadedPlan(makeNightData({ totalPlannedMins: 480 }))).toBeNull();
-    expect(overloadedPlan(makeNightData({ totalPlannedMins: 300 }))).toBeNull();
+  it('does not fire when productivePlannedMins <= 480', () => {
+    expect(
+      overloadedPlan(makeNightData({ productivePlannedMins: 480 }))
+    ).toBeNull();
+    expect(
+      overloadedPlan(makeNightData({ productivePlannedMins: 300 }))
+    ).toBeNull();
   });
 });
 
