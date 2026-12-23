@@ -1,5 +1,0 @@
-FILES: src/ui/dateBar.ts, src/domain/dates.ts
-"Today" must follow the day window: the date bar max, next button and read-only check use
-currentDayKey(dayStartHour), so at 01:00 with a day start of 8 you are still editing yesterday's date.
-isPastKey accepts an optional todayKey argument; list every caller that must pass it and update only
-those in this step.

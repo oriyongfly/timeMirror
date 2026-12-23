@@ -1,9 +1,0 @@
-FILE: src/state/store.ts (+ tests/state)
-- New actions: SetUnplannedReason {id, reason, note?} (by entry id, not index; note only for OTHER);
-  UpdateSettings {dayStartHour} (0..23); DiscardTimer (sets activeTimer to null).
-- After the reducer, in dispatch(), rebuild summaries with buildDailySummary for only the dateKeys whose
-  plan or reality changed (add/update/delete/reorder/replace/template/SetUnplannedReason), oldest first.
-  Skip ReplaceAll, DeleteAllData, TrimHistoryBefore. Remove a summary when its day has no plan and no
-  entries. Keep reducer() itself unchanged for these summaries.
-- UpdateSettings recomputes only the selected day and does not move stored timestamps.
-- Keep StartTimer, StopTimer, ToggleCompletion.

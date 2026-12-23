@@ -1,7 +1,0 @@
-FILES: vite.config.ts, src/sw.ts, src/sw-manifest.ts
-Bug: swManifestPlugin writes src/sw-manifest.ts in closeBundle, after sw.ts is already bundled, so
-dist/sw.js caches the PREVIOUS build's hashed filenames. cache.addAll then fails on a fresh deploy
-and an older worker keeps serving the old UI.
-Fix so a single clean `vite build` produces a dist/sw.js listing exactly the files of that build
-(for example, inject the list and cache token into the emitted sw.js). Exclude sw.js itself from the list.
-Verify: delete dist, build once, show that every URL inside dist/sw.js exists in dist/.

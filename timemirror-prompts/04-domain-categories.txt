@@ -1,5 +1,0 @@
-FILES: src/domain/categories.ts, src/domain/defaultTemplates.ts, tests/domain/categories.test.ts
-- Add category 'sleep' (13 categories). Update the two tests that expect 12.
-- capture.ts has its own copy of the list; it will import VALID_CATEGORIES in step 13.
-- Templates: keep existing blocks; add a 'Sleep' block and 'Free time' filler (category 'break')
-  so each template covers exactly 1440 minutes from offset 0 with no overlap.

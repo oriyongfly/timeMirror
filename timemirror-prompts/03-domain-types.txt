@@ -1,8 +1,0 @@
-FILE: src/domain/types.ts
-Add:
-  type UnplannedReason = 'PEER_PRESSURE'|'CARELESSNESS'|'FORGOT_TO_CHECK_PAGE'|'FATIGUE'
-    |'EMERGENCY'|'PROCRASTINATION'|'DISTRACTION'|'OTHER'
-  RealityEntry: must?: boolean; unplannedReason?: UnplannedReason; unplannedReasonNote?: string
-  DailySummary: planCoverage?, captureCompleteness?, planAdherence?, performanceScore?: number;
-    performanceComponents?: { planAdherence, captureCompleteness, unplannedControl, consistency }
-Do NOT add plannedBlockId: the existing linkedPlanBlockId is the link to a plan block.

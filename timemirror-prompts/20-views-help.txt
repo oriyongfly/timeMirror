@@ -1,4 +1,0 @@
-FILES: src/views/help.ts, src/i18n/en.ts (help.* only)
-Run after all the screens exist. Rewrite help for the new flow: Admin plans a full 24h, Morning shows
-it read-only, Capture logs start and end (planned picker, MUST), Night unlocks at 24 captured hours,
-Analysis shows trends. Remove the timer and checkbox text and delete unused help.timer.* keys.

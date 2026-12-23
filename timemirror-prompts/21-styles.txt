@@ -1,7 +1,0 @@
-FILES: src/style.css (add rules here); read /style.css for the theme, do not rewrite it
-Run last. List every class the views and charts create, and add CSS for those that have none,
-including existing ones (gantt-*, bar-planned, bar-unplanned, night-*, verdict/experiment controls) and
-all new gate, schedule, stat card, donut, heatmap, MUST and analysis classes.
-- Use each screen's theme tokens (--m-*, --d-*, --n-*, --a-*); add a body.analysis theme.
-- views use 'snitch-severity-high' while CSS targets '.snitch-severity.high'; make the CSS match.
-- Six nav tabs must fit a 360px screen. Heatmaps scroll horizontally.

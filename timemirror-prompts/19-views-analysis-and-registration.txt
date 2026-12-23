@@ -1,8 +1,0 @@
-NEW: src/views/analysis.ts
-FILES: index.html (nav button + <section id="view-analysis">), src/main.ts (root, bind, render case,
-body class 'analysis')
-Apply my original analysis-prompt.txt sections B, C, I, J, K, with these overrides:
-- analytics and charts already exist; import them.
-- READ-ONLY. It re-renders itself after range or metric changes; bindings are attached once.
-- "All" runs from the earliest stored dateKey to currentDayKey().
-- Set the nav label with t('app.nav.analysis') in main.ts like the other tabs.

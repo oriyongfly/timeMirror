@@ -1,7 +1,0 @@
-FILES: tests/, lint errors in storage/localStorage.ts, storage/memory.ts, tests/domain/validation.test.ts,
-docs/DATA_MODEL.md, docs/METRICS.md, docs/BASELINE_CHECKLIST.md, README.md, CHANGELOG.md,
-docs/addr/0006 (new)
-- build, test, lint and audit must all pass. Do not weaken a test to make it pass; explain each change.
-- Extend render-safety tests to Morning, Capture, Night and Analysis.
-- Document new fields, 'sleep', the day window, MUST, adherence and score formulas.
-- ADR 0006: day window replaces the midnight-rule wording in 0002; streaks now allowed (amends 0004).

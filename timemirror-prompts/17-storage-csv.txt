@@ -1,4 +1,0 @@
-FILE: src/storage/csv.ts (+ tests/storage/csv.test.ts)
-Append columns to the reality CSV: must, linkedPlanBlockId, unplannedReason, unplannedReasonNote
-(empty when absent). Keep existing columns and order. Add a test that a JSON export then import keeps
-these fields and the new summary fields.
