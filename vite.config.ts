@@ -1,35 +1,52 @@
 /// <reference types="vitest/config" />
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, build, type Plugin } from 'vite';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 /**
- * After the main build closes, read the emitted hashed filenames and write a
- * manifest module consumed by the service worker build. The worker asset list
- * can never drift from the actual build output.
+ * Two-pass build:
+ *
+ * Pass 1 — builds index.html + all assets (no SW entry). After bundle closes,
+ *           writes src/sw-manifest.ts with the real hashed filenames and a
+ *           fresh CACHE_VERSION_TOKEN.
+ *
+ * Pass 2 — immediately builds src/sw.ts as a standalone IIFE that imports the
+ *           freshly written manifest. The resulting sw.js in dist/ contains the
+ *           correct asset list for THIS build, not the previous one.
+ *
+ * Without the two-pass approach, sw.js is compiled at the same time as the
+ * manifest is being written, so it always embeds the previous build's URLs.
  */
 function swManifestPlugin(): Plugin {
-  let outDir = 'dist';
+  let rootDir = process.cwd();
   let assetFiles: string[] = [];
+  let swBuildScheduled = false;
 
   return {
     name: 'timemirror-sw-manifest',
     apply: 'build',
     configResolved(config) {
-      outDir = resolve(config.root, config.build.outDir);
+      rootDir = config.root;
     },
     generateBundle(_options, bundle) {
+      // Collect only Pass-1 assets (not sw.js itself).
       assetFiles = Object.keys(bundle).filter(
         (fileName) =>
-          fileName.endsWith('.js') ||
-          fileName.endsWith('.css') ||
-          fileName.endsWith('.svg') ||
-          fileName.endsWith('.png') ||
-          fileName.endsWith('.webp')
+          (fileName.endsWith('.js') ||
+            fileName.endsWith('.css') ||
+            fileName.endsWith('.svg') ||
+            fileName.endsWith('.png') ||
+            fileName.endsWith('.webp')) &&
+          fileName !== 'sw.js'
       );
     },
-    closeBundle() {
+    async closeBundle() {
+      // Guard: only run once (Pass 1) and only when we collected real assets.
+      if (swBuildScheduled || assetFiles.length === 0) return;
+      swBuildScheduled = true;
+
+      // Write the manifest with the actual current-build URLs.
       const urls = ['/', ...assetFiles.map((f) => `/${f}`)];
       const token = createHash('sha256')
         .update(urls.join('\n'))
@@ -41,7 +58,25 @@ function swManifestPlugin(): Plugin {
         `export const SHELL_URLS: string[] = ${JSON.stringify(urls, null, 2)};\n` +
         `export const CACHE_VERSION_TOKEN = ${JSON.stringify(token)};\n`;
 
-      writeFileSync(resolve(process.cwd(), 'src/sw-manifest.ts'), manifestSource);
+      writeFileSync(resolve(rootDir, 'src/sw-manifest.ts'), manifestSource);
+
+      // Pass 2 — build the SW now that the manifest is up to date.
+      await build({
+        configFile: false,
+        root: rootDir,
+        build: {
+          outDir: resolve(rootDir, 'dist'),
+          emptyOutDir: false,          // keep Pass-1 assets
+          lib: {
+            entry: resolve(rootDir, 'src/sw.ts'),
+            formats: ['iife'],
+            name: 'sw',
+            fileName: () => 'sw.js',
+          },
+        },
+        // No plugins in Pass 2 — avoids infinite recursion.
+        plugins: [],
+      });
     },
   };
 }
@@ -51,11 +86,10 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'index.html',
-        sw: 'src/sw.ts',
+        // SW is intentionally excluded here; Pass 2 compiles it separately.
       },
       output: {
-        entryFileNames: (chunk) =>
-          chunk.name === 'sw' ? 'sw.js' : 'assets/[name]-[hash].js',
+        entryFileNames: 'assets/[name]-[hash].js',
       },
     },
   },
