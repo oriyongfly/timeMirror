@@ -31,7 +31,7 @@ function timeInputToTimestamp(dateKey: string, timeValue: string): number {
     throw new Error(`Invalid time: "${timeValue}"`);
   }
   const [y, mo, d] = dateKey.split('-').map(Number);
-  return Date.UTC(y, mo - 1, d, hh, mm, 0);
+  return new Date(y, mo - 1, d, hh, mm, 0).getTime();
 }
 
 function newId(): string {
@@ -601,7 +601,7 @@ export function bindAdminEvents(
 
       const dateKey = state.selectedDateKey;
       const [y, mo, d] = dateKey.split('-').map(Number);
-      const baseMs = Date.UTC(y, mo - 1, d, state.settings.dayStartHour, 0, 0);
+      const baseMs = new Date(y, mo - 1, d, state.settings.dayStartHour, 0, 0).getTime();
 
       const newBlocks = template.blocks.map((b) => ({
         id: newId(),
@@ -889,7 +889,7 @@ function handleAddPlanForm(
 
   const endTimestamp = startTimestamp + durValue * 60_000;
   const [y, mo, d] = dateKey.split('-').map(Number);
-  const dayAnchor = Date.UTC(y, mo - 1, d, state.settings.dayStartHour, 0, 0);
+  const dayAnchor = new Date(y, mo - 1, d, state.settings.dayStartHour, 0, 0).getTime();
   const dayWindowEnd = dayAnchor + 1440 * 60_000;
 
   if (

@@ -25,13 +25,13 @@ function timeInputToTimestamp(dateKey: string, timeValue: string): number {
     throw new Error(`Invalid time: "${timeValue}"`);
   }
   const [y, mo, d] = dateKey.split('-').map(Number);
-  return Date.UTC(y, mo - 1, d, hh, mm, 0);
+  return new Date(y, mo - 1, d, hh, mm, 0).getTime();
 }
 
 function timestampToTimeInput(ts: number): string {
   const d = new Date(ts);
-  const hh = d.getUTCHours();
-  const mm = d.getUTCMinutes();
+  const hh = d.getHours();
+  const mm = d.getMinutes();
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
@@ -41,7 +41,7 @@ function currentTimeInput(): string {
 
 function minutesAgoInput(mins: number): string {
   const now = new Date();
-  const totalMins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const totalMins = now.getHours() * 60 + now.getMinutes();
   const target = totalMins - mins;
   if (target < 0) return '00:00';
   return `${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}`;

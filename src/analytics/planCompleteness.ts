@@ -16,7 +16,7 @@ export interface PlanCompletenessResult {
  * Computes how much of the 24-hour day window [anchor, anchor + 1440 mins)
  * is covered by plan blocks matching `dateKey`.
  *
- * The anchor is UTC midnight of `dateKey` plus `dayStartHour` hours.
+ * The anchor is local midnight of `dateKey` plus `dayStartHour` hours.
  */
 export function computePlanCompleteness(
   plan: PlanBlock[],
@@ -24,7 +24,7 @@ export function computePlanCompleteness(
   dayStartHour: number
 ): PlanCompletenessResult {
   const [y, mo, d] = dateKey.split('-').map(Number);
-  const anchor = Date.UTC(y, mo - 1, d, dayStartHour, 0, 0);
+  const anchor = new Date(y, mo - 1, d, dayStartHour, 0, 0).getTime();
   const windowEnd = anchor + 1440 * 60_000;
 
   // Clip each matching block to the 24-hour window, in minutes from anchor.
